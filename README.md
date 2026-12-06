@@ -24,11 +24,30 @@ dotnet --version
 
 ## Run locally
 
-Store authentication keys in .NET User Secrets as described in [Authentication keys](#authentication-keys). This host-run flow needs no Compose `.env`; start PostgreSQL and Mailpit, then run the API:
+Create the local `.env` file described in [Authentication keys](#authentication-keys). Start PostgreSQL and Mailpit, load `.env`, then run the API:
 
 ```bash
 docker compose up -d db mailpit
+set -a; source .env; set +a
 dotnet run --project src/FEDept.BackendCourse.GroupA1.Api.Template
+```
+
+`dotnet run` does not read `.env` by itself. The `source` line exports its variables into the current shell, so run it once in every new terminal before `dotnet run`. If you skip it, startup fails with:
+
+```text
+Microsoft.Extensions.Options.OptionsValidationException: Jwt:AccessSecret must be at least 32 bytes.; ...
+```
+
+To load `.env` only for a single run, without changing the current shell:
+
+```bash
+(set -a; source .env; set +a; dotnet run --project src/FEDept.BackendCourse.GroupA1.Api.Template)
+```
+
+Check that the variables are loaded:
+
+```bash
+env | grep -E '^(Jwt|Login)__' | cut -d= -f1
 ```
 
 The host-run API connects to this project's PostgreSQL at `localhost:5433` and applies pending migrations in Development. Port `5432` remains available for other local PostgreSQL instances. Mailpit is at `http://localhost:8025`.
@@ -38,9 +57,10 @@ By default, the development profiles expose the API at:
 - HTTP: `http://localhost:5117`
 - HTTPS: `https://localhost:7135`
 
-To run a specific profile:
+To run a specific profile (load `.env` first, as above):
 
 ```bash
+set -a; source .env; set +a
 dotnet run --project src/FEDept.BackendCourse.GroupA1.Api.Template --launch-profile https
 ```
 
@@ -52,7 +72,7 @@ dotnet dev-certs https --trust
 
 ## Run with Docker Desktop
 
-Set up the Compose authentication keys as described in [Authentication keys](#authentication-keys), then start the API, PostgreSQL, and Mailpit containers:
+Create the local `.env` file described in [Authentication keys](#authentication-keys), then start the API, PostgreSQL, and Mailpit containers:
 
 ```bash
 docker compose up --build -d
@@ -100,25 +120,22 @@ docker compose down
 
 ## Authentication keys
 
-The API refuses to start without four random keys of at least 32 bytes, all different:
-`Jwt:AccessSecret`, `Jwt:RefreshSecret`, `Login:ChallengeHmacKey`, and `Login:AuditHmacKey`.
-Nothing in the repository provides them.
+The API refuses to start without four keys of at least 32 bytes, all different. They are read from environment variables in a local `.env` file next to `compose.yaml` (it is git-ignored). Docker Compose loads it into the `api` container; for `dotnet run`, load it with `set -a; source .env; set +a`.
 
-For `dotnet run`, store them in user secrets once:
+| Environment variable | Meaning |
+| --- | --- |
+| `Jwt__AccessSecret` | HS256 key for access tokens. |
+| `Jwt__RefreshSecret` | HS256 key for refresh tokens. |
+| `Login__ChallengeHmacKey` | HMAC key for sign-in OTP and magic-link secrets. |
+| `Login__AuditHmacKey` | HMAC key for pseudonymous identifiers in audit logs. |
 
-```bash
-for key in Jwt:AccessSecret Jwt:RefreshSecret Login:ChallengeHmacKey Login:AuditHmacKey; do
-  dotnet user-secrets set "$key" "$(openssl rand -base64 32)" --project src/FEDept.BackendCourse.GroupA1.Api.Template
-done
-```
-
-For Docker Compose, put them in a local `.env` file next to `compose.yaml` (it is git-ignored):
+Create `.env` from the committed [`.env.example`](.env.example), then fill in every empty value:
 
 ```bash
-{ for name in JWT_ACCESS_SECRET JWT_REFRESH_SECRET LOGIN_CHALLENGE_HMAC_KEY LOGIN_AUDIT_HMAC_KEY; do
-  echo "$name=$(openssl rand -base64 32)"
-done; } > .env
+cp .env.example .env
 ```
+
+Generate each value with `openssl rand -base64 32`.
 
 Other sign-in settings:
 
@@ -184,4 +201,4 @@ Tests start PostgreSQL in Docker through Testcontainers, so Docker must be runni
 
 - `.editorconfig` defines shared whitespace and C# style settings.
 - `.gitignore` excludes build products, IDE-specific files, test output, and local-only configuration.
-- Do not commit secrets. Use environment variables or .NET User Secrets for development credentials; `appsettings.Local.json` is ignored for non-secret local overrides.
+- Do not commit secrets. Use environment variables in the local `.env` file for development credentials; `appsettings.Local.json` is ignored for non-secret local overrides.
