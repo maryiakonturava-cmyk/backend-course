@@ -107,6 +107,8 @@ builder.Services.AddControllers().AddJsonOptions(options => options.AllowInputFo
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+// /health reports 503 when PostgreSQL is unreachable, so a proxy stops routing to a broken instance
+builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
 
 var app = builder.Build();
 LoginService.InitializeDummyHash();
@@ -144,7 +146,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-app.MapGet("/health", () => Results.Ok())
+app.MapHealthChecks("/health")
     .WithName("GetHealth");
 
 app.Run();

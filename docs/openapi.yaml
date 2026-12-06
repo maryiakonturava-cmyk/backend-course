@@ -22,10 +22,23 @@ paths:
       tags: [Health]
       operationId: getHealth
       security: []
-      summary: Check API health
+      summary: Check API and database health
+      description: Runs an EF Core connection check against PostgreSQL.
       responses:
         '200':
-          description: API is running. Response has no body.
+          description: API is running and the database is reachable.
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: Healthy
+        '503':
+          description: The database is unreachable.
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: Unhealthy
   /auth/register:
     post:
       tags: [Registration]
