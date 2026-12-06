@@ -259,12 +259,8 @@ public sealed class RegistrationService(
     private static string GenerateSecret(ChallengeMethod method) =>
         method == ChallengeMethod.MagicLink ? MagicLinkTokenGenerator.Generate() : OtpGenerator.Generate();
 
-    private string BuildMagicLink(string token)
-    {
-        var baseUrl = options.Value.MagicLinkBaseUrl;
-        // base64url token needs no escaping
-        return $"{baseUrl}{(baseUrl.Contains('?') ? '&' : '?')}token={token}";
-    }
+    // fragment keeps the token out of server logs and Referer; base64url needs no escaping
+    private string BuildMagicLink(string token) => $"{options.Value.MagicLinkBaseUrl}#token={token}";
 
     private async Task SendSecretAsync(string email, ChallengeMethod method, string secret, CancellationToken ct)
     {

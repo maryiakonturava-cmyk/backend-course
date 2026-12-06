@@ -33,6 +33,7 @@ public sealed class MagicLinkEndpointTests : IClassFixture<RegistrationTestFacto
     [Theory]
     [InlineData("")]
     [InlineData("/register/confirm")]
+    [InlineData("http://localhost:3000/register/confirm#section")]
     public void Startup_FailsWhenMagicLinkBaseUrlIsNotAbsoluteHttpUrl(string baseUrl)
     {
         var exception = Record.Exception(() => CreateClient("MagicLink", baseUrl));
@@ -296,8 +297,8 @@ public sealed class MagicLinkEndpointTests : IClassFixture<RegistrationTestFacto
     private string TokenFor(string email)
     {
         var link = _emailSender.Links.Last(item => item.Email == email).Link;
-        Assert.StartsWith($"{BaseUrl}?token=", link, StringComparison.Ordinal);
-        return link[$"{BaseUrl}?token=".Length..];
+        Assert.StartsWith($"{BaseUrl}#token=", link, StringComparison.Ordinal);
+        return link[$"{BaseUrl}#token=".Length..];
     }
 
     private Task<HttpResponseMessage> ConfirmTokenAsync(string token) =>

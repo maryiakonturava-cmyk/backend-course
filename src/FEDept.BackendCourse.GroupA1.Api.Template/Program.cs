@@ -27,8 +27,9 @@ builder.Services.AddOptions<RegistrationOptions>()
     .Validate(options => !options.ConfirmationEnabled
             || options.ConfirmationMethod != ChallengeMethod.MagicLink
             || (Uri.TryCreate(options.MagicLinkBaseUrl, UriKind.Absolute, out var baseUrl)
-                && (baseUrl.Scheme == Uri.UriSchemeHttp || baseUrl.Scheme == Uri.UriSchemeHttps)),
-        "Registration:MagicLinkBaseUrl must be an absolute URL when the magic link method is enabled.")
+                && (baseUrl.Scheme == Uri.UriSchemeHttp || baseUrl.Scheme == Uri.UriSchemeHttps)
+                && baseUrl.Fragment.Length == 0),
+        "Registration:MagicLinkBaseUrl must be an absolute URL without a fragment when the magic link method is enabled.")
     .ValidateOnStart();
 builder.Services.AddRateLimiter(options =>
 {
