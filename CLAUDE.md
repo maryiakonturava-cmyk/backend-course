@@ -16,7 +16,7 @@ dotnet run --project src/FEDept.BackendCourse.GroupA1.Api.Template
 
 The default HTTP development profile listens on `http://localhost:5117`; use `--launch-profile https` to also listen on `https://localhost:7135`. `dotnet dev-certs https --trust` may be needed for local HTTPS. The `.editorconfig` defines formatting and C# style; there is no separate lint project or script.
 
-`dotnet test` needs Docker, and `dotnet run` needs the local `.env` loaded (`set -a; source .env; set +a`) plus `docker compose up -d db mailpit`.
+`dotnet test` needs Docker, and `dotnet run` needs the local `.env` plus `docker compose up -d db mailpit`. DotNetEnv loads the nearest `.env` from the working directory or its parents before configuration is built, without overwriting existing environment variables.
 
 ## Architecture
 
