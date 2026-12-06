@@ -230,8 +230,7 @@ public sealed class ResendEndpointTests : IClassFixture<RegistrationTestFactory>
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Registration:ConfirmationEnabled"] = "true",
-                ["Registration:HmacKey"] = HmacKey,
-                ["Registration:RateLimitPermitPerWindow"] = "100"
+                ["Registration:HmacKey"] = HmacKey
             }));
         builder.ConfigureServices(services =>
         {

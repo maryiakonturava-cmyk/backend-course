@@ -281,8 +281,7 @@ public sealed class MagicLinkEndpointTests : IClassFixture<RegistrationTestFacto
                 ["Registration:ConfirmationEnabled"] = "true",
                 ["Registration:ConfirmationMethod"] = method,
                 ["Registration:MagicLinkBaseUrl"] = baseUrl,
-                ["Registration:HmacKey"] = HmacKey,
-                ["Registration:RateLimitPermitPerWindow"] = "1000"
+                ["Registration:HmacKey"] = HmacKey
             }));
         builder.ConfigureServices(services =>
         {

@@ -21,10 +21,10 @@ public sealed class RateLimitTests(RegistrationTestFactory factory) : IClassFixt
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["Registration:RateLimitPermitPerWindow"] = "2",
+                    ["Registration:RegisterPermitPerMinute"] = "2",
                     ["Registration:ConfirmationEnabled"] = "false"
                 })));
-        Assert.Equal(2, app.Services.GetRequiredService<IOptions<RegistrationOptions>>().Value.RateLimitPermitPerWindow);
+        Assert.Equal(2, app.Services.GetRequiredService<IOptions<RegistrationOptions>>().Value.RegisterPermitPerMinute);
         using var client = app.CreateClient(new WebApplicationFactoryClientOptions
         {
             BaseAddress = new Uri("https://localhost")
@@ -47,7 +47,7 @@ public sealed class RateLimitTests(RegistrationTestFactory factory) : IClassFixt
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["Registration:RateLimitPermitPerWindow"] = "2",
+                    ["Registration:ResendPermitPerMinute"] = "2",
                     ["Registration:ConfirmationEnabled"] = "true",
                     ["Registration:HmacKey"] = "test-key"
                 })));
@@ -73,7 +73,9 @@ public sealed class RateLimitTests(RegistrationTestFactory factory) : IClassFixt
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["Registration:RateLimitPermitPerWindow"] = "2",
+                    ["Registration:RegisterPermitPerMinute"] = "2",
+                    ["Registration:ResendPermitPerMinute"] = "2",
+                    ["Registration:ConfirmPermitPerMinute"] = "2",
                     ["Registration:ConfirmationEnabled"] = "false"
                 })));
         using var client = app.CreateClient(new WebApplicationFactoryClientOptions
@@ -101,7 +103,7 @@ public sealed class RateLimitTests(RegistrationTestFactory factory) : IClassFixt
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["Registration:RateLimitPermitPerWindow"] = "2",
+                    ["Registration:ConfirmPermitPerMinute"] = "2",
                     ["Registration:ConfirmationEnabled"] = "true",
                     ["Registration:HmacKey"] = "test-key"
                 })));
@@ -117,6 +119,25 @@ public sealed class RateLimitTests(RegistrationTestFactory factory) : IClassFixt
         Assert.Equal(HttpStatusCode.BadRequest, first.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, second.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Registration:RegisterPermitPerMinute")]
+    [InlineData("Registration:ResendPermitPerMinute")]
+    [InlineData("Registration:ConfirmPermitPerMinute")]
+    public void ZeroPermitLimit_FailsOnStartup(string key)
+    {
+        using var app = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?> { [key] = "0" })));
+
+        var exception = Record.Exception(() => app.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost")
+        }));
+
+        Assert.NotNull(exception);
+        Assert.Contains("PermitPerMinute", exception.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -146,7 +167,7 @@ public sealed class RateLimitTests(RegistrationTestFactory factory) : IClassFixt
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["Registration:RateLimitPermitPerWindow"] = "2"
+                    ["Registration:RegisterPermitPerMinute"] = "2"
                 })));
         using var client = app.CreateClient(new WebApplicationFactoryClientOptions
         {

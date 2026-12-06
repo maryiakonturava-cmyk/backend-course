@@ -10,5 +10,9 @@ public sealed class RegistrationOptions
 
     public string HmacKey { get; set; } = string.Empty;
 
-    public int RateLimitPermitPerWindow { get; set; }
+    public int RegisterPermitPerMinute { get; set; } = 5;
+
+    public int ResendPermitPerMinute { get; set; } = 5;
+
+    public int ConfirmPermitPerMinute { get; set; } = 5;
 }

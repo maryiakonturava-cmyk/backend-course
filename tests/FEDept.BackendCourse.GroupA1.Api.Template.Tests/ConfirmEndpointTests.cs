@@ -31,8 +31,7 @@ public sealed class ConfirmEndpointTests : IClassFixture<RegistrationTestFactory
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Registration:ConfirmationEnabled"] = "true",
-                    ["Registration:HmacKey"] = HmacKey,
-                    ["Registration:RateLimitPermitPerWindow"] = "1000"
+                    ["Registration:HmacKey"] = HmacKey
                 }));
             builder.ConfigureServices(services =>
             {
