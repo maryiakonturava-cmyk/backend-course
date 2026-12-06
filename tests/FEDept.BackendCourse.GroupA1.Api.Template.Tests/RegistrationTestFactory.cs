@@ -34,7 +34,8 @@ public sealed class RegistrationTestFactory : WebApplicationFactory<Program>, IA
                 ["Login:AuditHmacKey"] = _auditKey,
                 ["Login:MagicLinkBaseUrl"] = "https://app.example.test/login/confirm",
                 ["Login:LoginPermitPerMinute"] = "10000",
-                ["Login:RefreshPermitPerMinute"] = "10000"
+                ["Login:RefreshPermitPerMinute"] = "10000",
+                ["Registration:RateLimitPermitPerWindow"] = "10000"
             }));
         builder.ConfigureLogging(logging => logging.ClearProviders());
     }

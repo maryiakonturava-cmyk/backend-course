@@ -34,11 +34,12 @@ builder.Services.AddOptions<RegistrationOptions>()
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("registration", context =>
+    // one bucket per endpoint: spending the register limit must not block confirm or resend
+    foreach (var policy in new[] { "register", "register-resend", "register-confirm" })
     {
-        var permitLimit = context.RequestServices.GetRequiredService<IOptions<RegistrationOptions>>().Value.RateLimitPermitPerWindow;
-        return PerIpPerMinute(context, "registration", permitLimit);
-    });
+        options.AddPolicy(policy, context => PerIpPerMinute(context, policy,
+            context.RequestServices.GetRequiredService<IOptions<RegistrationOptions>>().Value.RateLimitPermitPerWindow));
+    }
     options.AddPolicy("login", context => PerIpPerMinute(context, "login",
         context.RequestServices.GetRequiredService<IOptions<LoginOptions>>().Value.LoginPermitPerMinute));
     options.AddPolicy("refresh", context => PerIpPerMinute(context, "refresh",
