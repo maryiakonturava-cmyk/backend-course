@@ -12,35 +12,37 @@ public sealed class FailedLoginLimiter(IMemoryCache cache)
     private readonly Lock _gate = new();
 
     // reserves a slot that counts as a failure until Release; returns the seconds to wait when the pair is blocked
-    public int? TryBeginAttempt(string emailRef, string clientIp)
+    public int? TryBeginAttempt(string emailRef, string clientIp, out Guid attemptId)
     {
-        var now = DateTimeOffset.UtcNow;
         lock (_gate)
         {
+            var now = DateTimeOffset.UtcNow;
+            attemptId = Guid.Empty;
             var attempts = cache.GetOrCreate(Key(emailRef, clientIp), entry =>
             {
                 entry.SlidingExpiration = Window;
-                return new List<DateTimeOffset>();
+                return new List<(Guid Id, DateTimeOffset StartedAt)>();
             })!;
-            attempts.RemoveAll(at => at + Window <= now);
+            attempts.RemoveAll(at => at.StartedAt + Window <= now);
             if (attempts.Count >= MaxFailures)
             {
-                return (int)Math.Ceiling((attempts[0] + Window - now).TotalSeconds);
+                return (int)Math.Ceiling((attempts[0].StartedAt + Window - now).TotalSeconds);
             }
 
-            attempts.Add(now);
+            attemptId = Guid.NewGuid();
+            attempts.Add((attemptId, now));
             return null;
         }
     }
 
     // a successful check (or an outage) gives the reserved slot back
-    public void Release(string emailRef, string clientIp)
+    public void Release(string emailRef, string clientIp, Guid attemptId)
     {
         lock (_gate)
         {
-            if (cache.TryGetValue(Key(emailRef, clientIp), out List<DateTimeOffset>? attempts) && attempts is { Count: > 0 })
+            if (cache.TryGetValue(Key(emailRef, clientIp), out List<(Guid Id, DateTimeOffset StartedAt)>? attempts) && attempts is not null)
             {
-                attempts.RemoveAt(attempts.Count - 1);
+                attempts.RemoveAll(at => at.Id == attemptId);
             }
         }
     }

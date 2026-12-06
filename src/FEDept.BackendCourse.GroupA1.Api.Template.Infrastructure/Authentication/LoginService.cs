@@ -30,7 +30,7 @@ public sealed class LoginService(
         var normalizedEmail = EmailNormalizer.Normalize(email);
         var emailRef = audit.EmailRef(normalizedEmail);
         // reserves a failure slot before BCrypt, so concurrent guesses cannot exceed the limit
-        if (failedLogins.TryBeginAttempt(emailRef, clientIp) is { } wait)
+        if (failedLogins.TryBeginAttempt(emailRef, clientIp, out var attemptId) is { } wait)
         {
             audit.Login(null, emailRef, "rate_limited_pair");
             return new LoginResult.TooManyRequests(wait);
@@ -46,7 +46,7 @@ public sealed class LoginService(
         catch
         {
             // an outage is not a failed check
-            failedLogins.Release(emailRef, clientIp);
+            failedLogins.Release(emailRef, clientIp, attemptId);
             throw;
         }
 
@@ -57,7 +57,7 @@ public sealed class LoginService(
             return LoginResult.InvalidCredentials.Instance;
         }
 
-        failedLogins.Release(emailRef, clientIp);
+        failedLogins.Release(emailRef, clientIp, attemptId);
 
         if (!options.Value.ConfirmationEnabled)
         {

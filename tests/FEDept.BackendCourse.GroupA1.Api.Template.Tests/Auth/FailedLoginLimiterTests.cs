@@ -13,10 +13,10 @@ public sealed class FailedLoginLimiterTests
     {
         for (var i = 0; i < 5; i++)
         {
-            Assert.Null(_limiter.TryBeginAttempt("ref", "10.0.0.1"));
+            Assert.Null(_limiter.TryBeginAttempt("ref", "10.0.0.1", out _));
         }
 
-        var retryAfter = _limiter.TryBeginAttempt("ref", "10.0.0.1");
+        var retryAfter = _limiter.TryBeginAttempt("ref", "10.0.0.1", out _);
         Assert.NotNull(retryAfter);
         Assert.InRange(retryAfter.Value, 1, 900);
     }
@@ -26,11 +26,11 @@ public sealed class FailedLoginLimiterTests
     {
         for (var i = 0; i < 5; i++)
         {
-            _limiter.TryBeginAttempt("ref", "10.0.0.1");
+            _limiter.TryBeginAttempt("ref", "10.0.0.1", out _);
         }
 
-        Assert.Null(_limiter.TryBeginAttempt("ref", "10.0.0.2"));
-        Assert.Null(_limiter.TryBeginAttempt("other", "10.0.0.1"));
+        Assert.Null(_limiter.TryBeginAttempt("ref", "10.0.0.2", out _));
+        Assert.Null(_limiter.TryBeginAttempt("other", "10.0.0.1", out _));
     }
 
     [Fact]
@@ -38,11 +38,35 @@ public sealed class FailedLoginLimiterTests
     {
         for (var i = 0; i < 10; i++)
         {
-            Assert.Null(_limiter.TryBeginAttempt("ref", "10.0.0.1"));
-            _limiter.Release("ref", "10.0.0.1");
+            Assert.Null(_limiter.TryBeginAttempt("ref", "10.0.0.1", out var attemptId));
+            _limiter.Release("ref", "10.0.0.1", attemptId);
         }
 
-        Assert.Null(_limiter.TryBeginAttempt("ref", "10.0.0.1"));
+        Assert.Null(_limiter.TryBeginAttempt("ref", "10.0.0.1", out _));
+    }
+
+    [Theory]
+    [InlineData(14)]
+    [InlineData(16)]
+    public void Release_OlderReservation_PreservesLaterFailure(int ageMinutes)
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var limiter = new FailedLoginLimiter(cache);
+        Assert.Null(limiter.TryBeginAttempt("ref", "10.0.0.1", out var successfulAttempt));
+        var attempts = cache.Get<List<(Guid Id, DateTimeOffset StartedAt)>>("failed-login:ref:10.0.0.1")!;
+        attempts[0] = (successfulAttempt, DateTimeOffset.UtcNow.AddMinutes(-ageMinutes));
+        Assert.Null(limiter.TryBeginAttempt("ref", "10.0.0.1", out _));
+
+        limiter.Release("ref", "10.0.0.1", successfulAttempt);
+
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.Null(limiter.TryBeginAttempt("ref", "10.0.0.1", out _));
+        }
+
+        var retryAfter = limiter.TryBeginAttempt("ref", "10.0.0.1", out _);
+        Assert.NotNull(retryAfter);
+        Assert.InRange(retryAfter.Value, 890, 900);
     }
 
     [Fact]
@@ -50,9 +74,9 @@ public sealed class FailedLoginLimiterTests
     {
         var allowed = 0;
 
-        Parallel.For(0, 50, _ =>
+        Parallel.For(0, 50, index =>
         {
-            if (_limiter.TryBeginAttempt("ref", "10.0.0.1") is null)
+            if (_limiter.TryBeginAttempt("ref", "10.0.0.1", out _) is null)
             {
                 Interlocked.Increment(ref allowed);
             }
