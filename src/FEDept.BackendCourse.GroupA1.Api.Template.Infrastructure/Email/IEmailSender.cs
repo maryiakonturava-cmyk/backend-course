@@ -1,4 +1,4 @@
-namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Registration;
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Email;
 
 public interface IEmailSender
 {

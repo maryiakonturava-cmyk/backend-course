@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Registration;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Security;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
 

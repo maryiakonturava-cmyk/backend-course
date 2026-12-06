@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
-namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests;
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Registration;
 
 public sealed class RateLimitTests(RegistrationTestFactory factory) : IClassFixture<RegistrationTestFactory>
 {

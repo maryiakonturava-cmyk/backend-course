@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Registration;
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Security;
 
 public class SecretHasher(string key)
 {
