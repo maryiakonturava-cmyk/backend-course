@@ -33,6 +33,7 @@ public sealed class MagicLinkEndpointTests : IClassFixture<RegistrationTestFacto
     [Theory]
     [InlineData("")]
     [InlineData("/register/confirm")]
+    [InlineData("http://localhost:3000/register/confirm#section")]
     public void Startup_FailsWhenMagicLinkBaseUrlIsNotAbsoluteHttpUrl(string baseUrl)
     {
         var exception = Record.Exception(() => CreateClient("MagicLink", baseUrl));
@@ -85,6 +86,36 @@ public sealed class MagicLinkEndpointTests : IClassFixture<RegistrationTestFacto
         Assert.Equal(body.Id, user.Id);
         Assert.Equal(UserStatus.Active, user.Status);
         Assert.NotNull((await db.RegistrationChallenges.SingleAsync(item => item.UserId == user.Id)).ConsumedAt);
+    }
+
+    [Theory]
+    [InlineData(UserStatus.Active)]
+    [InlineData(UserStatus.Blocked)]
+    [InlineData(UserStatus.Deleting)]
+    [InlineData(UserStatus.Deleted)]
+    public async Task ConfirmToken_NonPendingUser_Returns400WithoutChangingUserOrChallenge(UserStatus status)
+    {
+        var token = MagicLinkTokenGenerator.Generate();
+        var (user, challenge) = await SeedChallengeAsync(ChallengeMethod.MagicLink, token, DateTimeOffset.UtcNow.AddMinutes(10));
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Users.Where(item => item.Id == user.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Status, status));
+            user = await db.Users.SingleAsync(item => item.Id == user.Id);
+        }
+
+        using var response = await ConfirmTokenAsync(token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var afterScope = _factory.Services.CreateScope();
+        var afterDb = afterScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var savedUser = await afterDb.Users.SingleAsync(item => item.Id == user.Id);
+        var savedChallenge = await afterDb.RegistrationChallenges.SingleAsync(item => item.Id == challenge.Id);
+        Assert.Equal(status, savedUser.Status);
+        Assert.Equal(user.UpdatedAt, savedUser.UpdatedAt);
+        Assert.Null(savedChallenge.ConsumedAt);
+        Assert.Equal(0, savedChallenge.Attempts);
     }
 
     [Fact]
@@ -266,8 +297,8 @@ public sealed class MagicLinkEndpointTests : IClassFixture<RegistrationTestFacto
     private string TokenFor(string email)
     {
         var link = _emailSender.Links.Last(item => item.Email == email).Link;
-        Assert.StartsWith($"{BaseUrl}?token=", link, StringComparison.Ordinal);
-        return link[$"{BaseUrl}?token=".Length..];
+        Assert.StartsWith($"{BaseUrl}#token=", link, StringComparison.Ordinal);
+        return link[$"{BaseUrl}#token=".Length..];
     }
 
     private Task<HttpResponseMessage> ConfirmTokenAsync(string token) =>

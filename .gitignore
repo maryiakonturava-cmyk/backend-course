@@ -21,8 +21,19 @@ coverage*.xml
 # Logs and local configuration
 *.log
 appsettings.Local.json
+.env
 
 # Publish and package artifacts
 publish/
 *.nupkg
 *.snupkg
+
+# Postman local workspace
+postman/
+.postman/
+
+# JetBrains IDE
+.idea/
+
+# Local Claude Code MCP config (machine-specific)
+.mcp.json
