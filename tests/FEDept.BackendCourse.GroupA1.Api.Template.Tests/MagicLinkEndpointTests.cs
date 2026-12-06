@@ -76,7 +76,7 @@ public sealed class MagicLinkEndpointTests : IClassFixture<RegistrationTestFacto
         using var confirmation = await ConfirmTokenAsync(TokenFor(email));
 
         Assert.Equal(HttpStatusCode.OK, confirmation.StatusCode);
-        var body = await confirmation.Content.ReadFromJsonAsync<ConfirmedResponse>();
+        var body = await confirmation.Content.ReadFromJsonAsync<AccountResponse>();
         Assert.NotNull(body);
         Assert.Equal(email, body.Email);
         Assert.Equal("active", body.Status);

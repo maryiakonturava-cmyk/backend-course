@@ -11,7 +11,7 @@ public sealed class RegistrationController(RegistrationService registrationServi
 {
     [HttpPost("register")]
     [EnableRateLimiting("register")]
-    [ProducesResponseType(typeof(RegisterActiveResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(AccountResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ConfirmationRequiredResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -32,7 +32,7 @@ public sealed class RegistrationController(RegistrationService registrationServi
         return result switch
         {
             RegisterResult.Active active => StatusCode(StatusCodes.Status201Created,
-                new RegisterActiveResponse(active.Id, active.Email, "active")),
+                new AccountResponse(active.Id, active.Email, "active")),
             RegisterResult.ConfirmationRequired confirmation => Accepted(
                 new ConfirmationRequiredResponse(true, confirmation.Method.ToContractName(), confirmation.AttemptId,
                     (int)RegistrationService.ChallengeLifetime.TotalSeconds, (int)RegistrationService.ResendPause.TotalSeconds)),
@@ -73,7 +73,7 @@ public sealed class RegistrationController(RegistrationService registrationServi
 
     [HttpPost("register/confirm")]
     [EnableRateLimiting("register-confirm")]
-    [ProducesResponseType(typeof(ConfirmedResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(AccountResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Confirm(ConfirmRequest request, CancellationToken ct)
@@ -84,7 +84,7 @@ public sealed class RegistrationController(RegistrationService registrationServi
 
         return result switch
         {
-            ConfirmResult.Success success => Ok(new ConfirmedResponse(success.User.Id, success.User.Email, "active")),
+            ConfirmResult.Success success => Ok(new AccountResponse(success.User.Id, success.User.Email, "active")),
             ConfirmResult.Invalid => BadRequest(),
             ConfirmResult.Exhausted => StatusCode(StatusCodes.Status429TooManyRequests),
             _ => throw new InvalidOperationException("Unknown confirmation result.")
