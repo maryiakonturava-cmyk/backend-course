@@ -22,10 +22,23 @@ paths:
       tags: [Health]
       operationId: getHealth
       security: []
-      summary: Check API health
+      summary: Check API and database health
+      description: Runs an EF Core connection check against PostgreSQL.
       responses:
         '200':
-          description: API is running. Response has no body.
+          description: API is running and the database is reachable.
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: Healthy
+        '503':
+          description: The database is unreachable.
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: Unhealthy
   /auth/register:
     post:
       tags: [Registration]
@@ -84,6 +97,8 @@ paths:
                 status: 409
         '403':
           $ref: '#/components/responses/CsrfRejected'
+        '429':
+          $ref: '#/components/responses/RetryAfter'
         '503':
           $ref: '#/components/responses/RegistrationUnavailable'
   /auth/register/resend:
@@ -123,11 +138,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
         '429':
-          description: Resend requested during the 60-second cooldown.
+          description: >-
+            The 60-second per-email cooldown returns ProblemDetails; the per-IP limit returns
+            RetryAfterResponse with a Retry-After header.
+          headers:
+            Retry-After:
+              description: IP limit only.
+              schema:
+                type: integer
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetryAfterResponse'
         '503':
           $ref: '#/components/responses/RegistrationUnavailable'
   /auth/register/confirm:

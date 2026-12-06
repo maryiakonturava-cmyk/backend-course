@@ -30,15 +30,18 @@ builder.Services.AddOptions<RegistrationOptions>()
                 && (baseUrl.Scheme == Uri.UriSchemeHttp || baseUrl.Scheme == Uri.UriSchemeHttps)
                 && baseUrl.Fragment.Length == 0),
         "Registration:MagicLinkBaseUrl must be an absolute URL without a fragment when the magic link method is enabled.")
+    .Validate(options => options.RegisterPermitPerMinute > 0 && options.ResendPermitPerMinute > 0 && options.ConfirmPermitPerMinute > 0,
+        "Registration:RegisterPermitPerMinute, ResendPermitPerMinute and ConfirmPermitPerMinute must be positive.")
     .ValidateOnStart();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("registration", context =>
-    {
-        var permitLimit = context.RequestServices.GetRequiredService<IOptions<RegistrationOptions>>().Value.RateLimitPermitPerWindow;
-        return PerIpPerMinute(context, "registration", permitLimit);
-    });
+    options.AddPolicy("register", context => PerIpPerMinute(context, "register",
+        context.RequestServices.GetRequiredService<IOptions<RegistrationOptions>>().Value.RegisterPermitPerMinute));
+    options.AddPolicy("register-resend", context => PerIpPerMinute(context, "register-resend",
+        context.RequestServices.GetRequiredService<IOptions<RegistrationOptions>>().Value.ResendPermitPerMinute));
+    options.AddPolicy("register-confirm", context => PerIpPerMinute(context, "register-confirm",
+        context.RequestServices.GetRequiredService<IOptions<RegistrationOptions>>().Value.ConfirmPermitPerMinute));
     options.AddPolicy("login", context => PerIpPerMinute(context, "login",
         context.RequestServices.GetRequiredService<IOptions<LoginOptions>>().Value.LoginPermitPerMinute));
     options.AddPolicy("refresh", context => PerIpPerMinute(context, "refresh",
@@ -106,6 +109,7 @@ builder.Services.AddControllers().AddJsonOptions(options => options.AllowInputFo
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
 
 var app = builder.Build();
 LoginService.InitializeDummyHash();
@@ -143,7 +147,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-app.MapGet("/health", () => Results.Ok())
+app.MapHealthChecks("/health")
     .WithName("GetHealth");
 
 app.Run();

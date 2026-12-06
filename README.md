@@ -150,6 +150,14 @@ Other sign-in settings:
 | `Frontend:Origin` | — | Exact trusted frontend origin for CORS with credentials. |
 | `Frontend:CrossSite` | `false` | `true` switches the cookies to `SameSite=None`. |
 
+Registration rate limits. Each endpoint has its own counter per client IP; users behind one shared network (office, university) share that IP, so raise a value if many of them register at once:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `Registration:RegisterPermitPerMinute` | `5` | `POST /auth/register` requests allowed per IP per minute. |
+| `Registration:ResendPermitPerMinute` | `5` | `POST /auth/register/resend` requests allowed per IP per minute. |
+| `Registration:ConfirmPermitPerMinute` | `5` | `POST /auth/register/confirm` requests allowed per IP per minute. |
+
 Cross-origin browser POSTs must send `X-CSRF-Protection: 1` and use `credentials: "include"`.
 Forwarded headers trust loopback proxies only. Add non-loopback proxy addresses to `KnownProxies` or `KnownIPNetworks`; do not clear those trust lists.
 
@@ -157,7 +165,7 @@ Forwarded headers trust loopback proxies only. Add non-loopback proxy addresses 
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Confirms that the API is running. Returns `200 OK`. |
+| `GET` | `/health` | Returns `200 Healthy` when the API and PostgreSQL are reachable, `503 Unhealthy` otherwise. |
 | `POST` | `/auth/register` | Register an account; may send an email confirmation. |
 | `POST` | `/auth/register/confirm` | Confirm registration with an OTP or magic-link token. |
 | `POST` | `/auth/register/resend` | Send a new registration code or link. |

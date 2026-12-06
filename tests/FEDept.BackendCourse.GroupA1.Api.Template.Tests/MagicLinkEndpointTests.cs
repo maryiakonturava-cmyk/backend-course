@@ -76,7 +76,7 @@ public sealed class MagicLinkEndpointTests : IClassFixture<RegistrationTestFacto
         using var confirmation = await ConfirmTokenAsync(TokenFor(email));
 
         Assert.Equal(HttpStatusCode.OK, confirmation.StatusCode);
-        var body = await confirmation.Content.ReadFromJsonAsync<ConfirmedResponse>();
+        var body = await confirmation.Content.ReadFromJsonAsync<AccountResponse>();
         Assert.NotNull(body);
         Assert.Equal(email, body.Email);
         Assert.Equal("active", body.Status);
@@ -281,8 +281,7 @@ public sealed class MagicLinkEndpointTests : IClassFixture<RegistrationTestFacto
                 ["Registration:ConfirmationEnabled"] = "true",
                 ["Registration:ConfirmationMethod"] = method,
                 ["Registration:MagicLinkBaseUrl"] = baseUrl,
-                ["Registration:HmacKey"] = HmacKey,
-                ["Registration:RateLimitPermitPerWindow"] = "1000"
+                ["Registration:HmacKey"] = HmacKey
             }));
         builder.ConfigureServices(services =>
         {

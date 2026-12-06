@@ -12,6 +12,9 @@ public sealed class RegistrationService(
     IEmailSender emailSender,
     ILogger<RegistrationService> logger)
 {
+    public static readonly TimeSpan ChallengeLifetime = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan ResendPause = TimeSpan.FromSeconds(60);
+
     public async Task<RegisterResult> RegisterAsync(string email, string password, CancellationToken ct)
     {
         var normalizedEmail = EmailNormalizer.Normalize(email);
@@ -44,7 +47,7 @@ public sealed class RegistrationService(
                     UserId = user.Id,
                     Method = method,
                     SecretHash = new SecretHasher(options.Value.HmacKey).Hash(secret!),
-                    ExpiresAt = now.AddSeconds(600),
+                    ExpiresAt = now + ChallengeLifetime,
                     Attempts = 0,
                     LastSentAt = now,
                     ConsumedAt = null
@@ -115,14 +118,14 @@ public sealed class RegistrationService(
         }
 
         var now = DateTimeOffset.UtcNow;
-        if (now - challenge.LastSentAt < TimeSpan.FromSeconds(60))
+        if (now - challenge.LastSentAt < ResendPause)
         {
             return ResendResult.TooSoon.Instance;
         }
 
         var secret = GenerateSecret(challenge.Method);
         challenge.SecretHash = new SecretHasher(options.Value.HmacKey).Hash(secret);
-        challenge.ExpiresAt = now.AddSeconds(600);
+        challenge.ExpiresAt = now + ChallengeLifetime;
         challenge.Attempts = 0;
         challenge.LastSentAt = now;
         challenge.ConsumedAt = null;

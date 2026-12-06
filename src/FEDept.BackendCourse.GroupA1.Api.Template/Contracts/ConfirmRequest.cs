@@ -6,13 +6,13 @@ public sealed record ConfirmRequest(Guid? AttemptId, string? Code, string? Token
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        var isOtp = AttemptId is not null && !string.IsNullOrWhiteSpace(Code) && Token is null;
+        var isOtp = AttemptId is not null && Code is { Length: 6 } && Code.All(char.IsAsciiDigit) && Token is null;
         // 32 random bytes in base64url are always 43 chars
         var isLink = AttemptId is null && Code is null && Token is { Length: 43 };
         if (!isOtp && !isLink)
         {
             yield return new ValidationResult(
-                "Provide either attemptId and code, or token.",
+                "Provide either attemptId and a 6-digit code, or token.",
                 [nameof(AttemptId), nameof(Code), nameof(Token)]);
         }
     }
