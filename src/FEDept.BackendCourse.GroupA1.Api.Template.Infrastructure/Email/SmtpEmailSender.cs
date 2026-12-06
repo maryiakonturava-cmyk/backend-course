@@ -1,10 +1,9 @@
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Options;
 using MimeKit;
 
-namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Registration;
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Email;
 
 public sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSender, ILoginEmailSender
 {

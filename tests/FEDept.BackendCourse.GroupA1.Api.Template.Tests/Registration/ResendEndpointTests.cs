@@ -3,7 +3,9 @@ using System.Net;
 using System.Net.Http.Json;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Email;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Registration;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Security;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Users;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -12,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
-namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests;
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Registration;
 
 public sealed class ResendEndpointTests : IClassFixture<RegistrationTestFactory>, IDisposable
 {
