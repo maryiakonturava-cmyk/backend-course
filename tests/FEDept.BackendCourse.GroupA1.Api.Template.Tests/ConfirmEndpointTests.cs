@@ -62,6 +62,35 @@ public sealed class ConfirmEndpointTests : IClassFixture<RegistrationTestFactory
         Assert.Equal("active", body.RootElement.GetProperty("status").GetString());
     }
 
+    [Theory]
+    [InlineData(UserStatus.Active)]
+    [InlineData(UserStatus.Blocked)]
+    [InlineData(UserStatus.Deleting)]
+    [InlineData(UserStatus.Deleted)]
+    public async Task Confirm_NonPendingUser_Returns400WithoutChangingUserOrChallenge(UserStatus status)
+    {
+        var (user, challenge) = await SeedChallengeAsync(DateTimeOffset.UtcNow.AddMinutes(10));
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Users.Where(item => item.Id == user.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Status, status));
+            user = await db.Users.SingleAsync(item => item.Id == user.Id);
+        }
+
+        using var response = await ConfirmAsync(challenge.Id, "654321");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var afterScope = _factory.Services.CreateScope();
+        var afterDb = afterScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var savedUser = await afterDb.Users.SingleAsync(item => item.Id == user.Id);
+        var savedChallenge = await afterDb.RegistrationChallenges.SingleAsync(item => item.Id == challenge.Id);
+        Assert.Equal(status, savedUser.Status);
+        Assert.Equal(user.UpdatedAt, savedUser.UpdatedAt);
+        Assert.Null(savedChallenge.ConsumedAt);
+        Assert.Equal(0, savedChallenge.Attempts);
+    }
+
     [Fact]
     public async Task Register_CreatesOnePendingUserAndOneOpenChallenge()
     {

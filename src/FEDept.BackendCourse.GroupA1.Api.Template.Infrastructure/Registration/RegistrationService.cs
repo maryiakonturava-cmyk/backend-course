@@ -235,12 +235,23 @@ public sealed class RegistrationService(
     private async Task<ConfirmResult> ActivateAsync(
         User user, RegistrationChallenge challenge, DateTimeOffset now, CancellationToken ct)
     {
-        user.Status = UserStatus.Active;
-        user.UpdatedAt = now;
+        // Check and update together so confirmation cannot overwrite a concurrent block or deletion.
+        var activated = await db.Users.Where(item => item.Id == user.Id && item.Status == UserStatus.Pending)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(item => item.Status, UserStatus.Active)
+                .SetProperty(item => item.UpdatedAt, now), ct);
+        if (activated == 0)
+        {
+            RegistrationAudit.RegistrationConfirm(logger, user.Email, "failure");
+            return ConfirmResult.Invalid.Instance;
+        }
+
         challenge.ConsumedAt = now;
         // shortcut: assign user role here once RBAC module exists
         await db.SaveChangesAsync(ct);
         await db.Database.CommitTransactionAsync(ct);
+        user.Status = UserStatus.Active;
+        user.UpdatedAt = now;
         RegistrationAudit.RegistrationConfirm(logger, user.Email, "success");
         return new ConfirmResult.Success(user);
     }
