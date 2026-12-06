@@ -27,3 +27,13 @@ appsettings.Local.json
 publish/
 *.nupkg
 *.snupkg
+
+# Postman local workspace
+postman/
+.postman/
+
+# JetBrains IDE
+.idea/
+
+# Local Claude Code MCP config (machine-specific)
+.mcp.json
