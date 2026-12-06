@@ -274,7 +274,6 @@ public sealed class ConfirmEndpointTests : IClassFixture<RegistrationTestFactory
     private Task<HttpResponseMessage> RegisterAsync(string email) =>
         _client.PostAsJsonAsync("/auth/register", new RegisterRequest(email, "abc12345"));
 
-    // well-formed but never the real code, so it reaches the attempt counter
     private string WrongCode => _emailSender.LastCode == "000000" ? "111111" : "000000";
 
     private Task<HttpResponseMessage> ConfirmAsync(Guid attemptId, string code) =>

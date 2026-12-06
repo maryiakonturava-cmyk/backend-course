@@ -36,7 +36,6 @@ builder.Services.AddOptions<RegistrationOptions>()
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    // one bucket per endpoint: spending the register limit must not block confirm or resend
     options.AddPolicy("register", context => PerIpPerMinute(context, "register",
         context.RequestServices.GetRequiredService<IOptions<RegistrationOptions>>().Value.RegisterPermitPerMinute));
     options.AddPolicy("register-resend", context => PerIpPerMinute(context, "register-resend",
@@ -110,7 +109,6 @@ builder.Services.AddControllers().AddJsonOptions(options => options.AllowInputFo
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
-// /health reports 503 when PostgreSQL is unreachable, so a proxy stops routing to a broken instance
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
 
 var app = builder.Build();

@@ -24,7 +24,6 @@ public sealed class HealthEndpointTests(RegistrationTestFactory factory) : IClas
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    // port 1 has no PostgreSQL; a short timeout keeps the test fast
                     ["ConnectionStrings:Default"] = "Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=2",
                     ["Database:ApplyMigrations"] = "false"
                 })));

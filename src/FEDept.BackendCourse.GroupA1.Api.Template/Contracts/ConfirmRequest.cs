@@ -6,7 +6,6 @@ public sealed record ConfirmRequest(Guid? AttemptId, string? Code, string? Token
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        // a malformed code is a format error, not a wrong guess, so it must not use up an attempt
         var isOtp = AttemptId is not null && Code is { Length: 6 } && Code.All(char.IsAsciiDigit) && Token is null;
         // 32 random bytes in base64url are always 43 chars
         var isLink = AttemptId is null && Code is null && Token is { Length: 43 };
