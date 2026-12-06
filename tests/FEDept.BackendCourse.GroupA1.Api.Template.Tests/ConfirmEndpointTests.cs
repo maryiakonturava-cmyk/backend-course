@@ -169,7 +169,7 @@ public sealed class ConfirmEndpointTests : IClassFixture<RegistrationTestFactory
     public async Task Confirm_WrongCodeReturnsBadRequestAndIncrementsAttempts()
     {
         var (email, attemptId) = await RegisterPendingAsync();
-        using var response = await ConfirmAsync(attemptId, "wrong-code");
+        using var response = await ConfirmAsync(attemptId, WrongCode);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(1, await GetChallengeAttemptsAsync(email));
     }
@@ -180,11 +180,11 @@ public sealed class ConfirmEndpointTests : IClassFixture<RegistrationTestFactory
         var (email, attemptId) = await RegisterPendingAsync();
         for (var i = 0; i < 4; i++)
         {
-            using var response = await ConfirmAsync(attemptId, "wrong-code");
+            using var response = await ConfirmAsync(attemptId, WrongCode);
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         }
 
-        using (var fifth = await ConfirmAsync(attemptId, "wrong-code"))
+        using (var fifth = await ConfirmAsync(attemptId, WrongCode))
         {
             Assert.Equal(HttpStatusCode.BadRequest, fifth.StatusCode);
         }
@@ -205,7 +205,7 @@ public sealed class ConfirmEndpointTests : IClassFixture<RegistrationTestFactory
         var (user, challenge) = await SeedChallengeAsync(DateTimeOffset.UtcNow.AddMinutes(10));
         for (var i = 0; i < 4; i++)
         {
-            using var response = await ConfirmAsync(challenge.Id, "wrong-code");
+            using var response = await ConfirmAsync(challenge.Id, WrongCode);
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         }
 
@@ -224,7 +224,7 @@ public sealed class ConfirmEndpointTests : IClassFixture<RegistrationTestFactory
     public async Task Confirm_ExpiredAttemptDoesNotIncrementAttempts()
     {
         var (user, challenge) = await SeedChallengeAsync(DateTimeOffset.UtcNow.AddSeconds(-1));
-        using var response = await ConfirmAsync(challenge.Id, "wrong-code");
+        using var response = await ConfirmAsync(challenge.Id, WrongCode);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
         using var scope = _factory.Services.CreateScope();
@@ -233,6 +233,22 @@ public sealed class ConfirmEndpointTests : IClassFixture<RegistrationTestFactory
         Assert.Equal(0, saved.Attempts);
         Assert.Null(saved.ConsumedAt);
         Assert.Equal(UserStatus.Pending, (await db.Users.SingleAsync(item => item.Id == user.Id)).Status);
+    }
+
+    [Theory]
+    [InlineData("12345")]
+    [InlineData("1234567")]
+    [InlineData("abcdef")]
+    public async Task Confirm_MalformedCodeReturnsBadRequestWithoutUsingAnAttempt(string code)
+    {
+        var (_, challenge) = await SeedChallengeAsync(DateTimeOffset.UtcNow.AddMinutes(10));
+
+        using var response = await ConfirmAsync(challenge.Id, code);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(0, (await db.RegistrationChallenges.SingleAsync(item => item.Id == challenge.Id)).Attempts);
     }
 
     [Fact]
@@ -258,6 +274,9 @@ public sealed class ConfirmEndpointTests : IClassFixture<RegistrationTestFactory
 
     private Task<HttpResponseMessage> RegisterAsync(string email) =>
         _client.PostAsJsonAsync("/auth/register", new RegisterRequest(email, "abc12345"));
+
+    // well-formed but never the real code, so it reaches the attempt counter
+    private string WrongCode => _emailSender.LastCode == "000000" ? "111111" : "000000";
 
     private Task<HttpResponseMessage> ConfirmAsync(Guid attemptId, string code) =>
         _client.PostAsJsonAsync("/auth/register/confirm", new { attemptId, code });

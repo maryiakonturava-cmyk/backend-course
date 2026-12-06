@@ -54,7 +54,7 @@ public sealed class AuditLoggingTests(RegistrationTestFactory factory) : IClassF
         var pendingBody = await pending.Content.ReadFromJsonAsync<ConfirmationRequiredResponse>();
         Assert.NotNull(pendingBody);
         var code = emailSender.Messages.Last().Code;
-        using var badConfirm = await client.PostAsJsonAsync("/auth/register/confirm", new ConfirmRequest(pendingBody.AttemptId, "wrong-code"));
+        using var badConfirm = await client.PostAsJsonAsync("/auth/register/confirm", new ConfirmRequest(pendingBody.AttemptId, code == "000000" ? "111111" : "000000"));
         using var goodConfirm = await client.PostAsJsonAsync("/auth/register/confirm", new ConfirmRequest(pendingBody.AttemptId, code));
 
         var logs = provider.Messages.ToArray();
