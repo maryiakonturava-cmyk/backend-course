@@ -1,7 +1,7 @@
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Registration;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Security;
 using Xunit;
 
-namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests;
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Security;
 
 public sealed class MagicLinkTokenGeneratorTests
 {

@@ -1,7 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 
-namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Registration;
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Security;
 
 public static class MagicLinkTokenGenerator
 {

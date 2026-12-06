@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
 using Xunit;
 
-namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests;
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Registration;
 
 public sealed class RegisterValidationTests
 {
