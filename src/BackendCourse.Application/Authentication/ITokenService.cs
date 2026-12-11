@@ -1,0 +1,7 @@
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
+
+public interface ITokenService
+{
+    TokenPair Issue(Guid userId);
+    Task<TokenValidation> ValidateAsync(string? token, TokenUse use);
+}

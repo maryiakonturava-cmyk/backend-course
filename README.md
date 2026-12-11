@@ -5,10 +5,16 @@ Starter ASP.NET Core Web API for full-stack internship exercises. It includes ac
 ## Repository layout
 
 ```text
-src/FEDept.BackendCourse.GroupA1.Api.Template/             API project
-src/FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure/  Infrastructure and persistence
-tests/FEDept.BackendCourse.GroupA1.Api.Template.Tests/    Integration tests
+src/BackendCourse.Api/             HTTP host, controllers, contracts, middleware
+src/BackendCourse.Application/     Use cases, entities, repository and service interfaces
+src/BackendCourse.Infrastructure/  PostgreSQL, migrations, email and security adapters
+tests/BackendCourse.Application.Tests/
+tests/BackendCourse.Infrastructure.Tests/
+tests/BackendCourse.Api.Tests/
+tests/BackendCourse.Api.IntegrationTests/
 ```
+
+The API references Application and Infrastructure. Infrastructure implements Application's repository and external-service interfaces; Application does not depend on either outer layer. Controllers call application service interfaces. EF Core queries, PostgreSQL row locks, transactions, and cryptographic integrations stay in Infrastructure. Existing migration history and database schema are preserved.
 
 ## Prerequisites
 
@@ -28,7 +34,7 @@ Create the local `.env` file described in [Authentication keys](#authentication-
 
 ```bash
 docker compose up -d db mailpit
-dotnet run --project src/FEDept.BackendCourse.GroupA1.Api.Template
+dotnet run --project src/BackendCourse.Api
 ```
 
 The API uses DotNetEnv to load the nearest `.env` file from the working directory or its parents before building configuration. Existing environment variables take precedence. No shell `source` step is needed. A missing `.env` is allowed, but required authentication keys must still be provided.
@@ -43,7 +49,7 @@ By default, the development profiles expose the API at:
 To run a specific profile:
 
 ```bash
-dotnet run --project src/FEDept.BackendCourse.GroupA1.Api.Template --launch-profile https
+dotnet run --project src/BackendCourse.Api --launch-profile https
 ```
 
 If the HTTPS development certificate is not trusted, run:
@@ -157,7 +163,7 @@ Forwarded headers trust loopback proxies only. Add non-loopback proxy addresses 
 | `POST` | `/auth/refresh` | New token pair from the refresh cookie. |
 | `POST` | `/auth/logout` | Clear both session cookies. |
 
-Example requests are available in [`FEDept.BackendCourse.GroupA1.Api.Template.http`](src/FEDept.BackendCourse.GroupA1.Api.Template/FEDept.BackendCourse.GroupA1.Api.Template.http).
+Example requests are available in [`BackendCourse.Api.http`](src/BackendCourse.Api/BackendCourse.Api.http).
 
 ## OpenAPI
 
@@ -176,16 +182,23 @@ Set `Frontend:Origin` to the frontend's exact origin (for example `http://localh
 ## Build
 
 ```bash
-dotnet build FEDept.BackendCourse.GroupA1.Api.Template.sln
+dotnet build BackendCourse.sln
 ```
 
 ## Test
 
 ```bash
-dotnet test FEDept.BackendCourse.GroupA1.Api.Template.sln
+dotnet test BackendCourse.sln
 ```
 
-Tests start PostgreSQL in Docker through Testcontainers, so Docker must be running.
+Application and API unit tests run without Docker:
+
+```bash
+dotnet test tests/BackendCourse.Application.Tests
+dotnet test tests/BackendCourse.Api.Tests
+```
+
+Infrastructure tests and API integration tests start PostgreSQL in Docker through Testcontainers, so Docker must be running. Infrastructure tests exercise repositories and migrations directly; API integration tests exercise the real HTTP pipeline.
 
 ## Repository conventions
 

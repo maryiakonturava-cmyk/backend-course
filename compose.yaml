@@ -25,7 +25,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: src/FEDept.BackendCourse.GroupA1.Api.Template/Dockerfile
+      dockerfile: src/BackendCourse.Api/Dockerfile
     depends_on:
       db:
         condition: service_healthy
