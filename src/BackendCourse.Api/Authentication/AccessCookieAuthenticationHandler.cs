@@ -1,0 +1,68 @@
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using FEDept.BackendCourse.GroupA1.Api.Template.Api.Contracts;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Options;
+
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Api.Authentication;
+
+public sealed class AccessCookieAuthenticationHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
+    ITokenService tokens,
+    ILoginRepository users,
+    AuthAudit audit) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    public const string SchemeName = "AccessCookie";
+
+    private string _failure = "missing";
+
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        // Only [Authorize] endpoints need the DB-backed check; anonymous ones must keep working during DB outages.
+        var endpoint = Context.GetEndpoint();
+        // FallbackPolicy is not supported.
+        if (endpoint is null
+            || (endpoint.Metadata.GetMetadata<IAuthorizeData>() is null
+                && endpoint.Metadata.GetMetadata<AuthorizationPolicy>() is null)
+            || endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        var token = Request.Cookies[AuthCookies.AccessCookie];
+        if (string.IsNullOrEmpty(token))
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        var validation = await tokens.ValidateAsync(token, TokenUse.Access);
+        if (validation is TokenValidation.Fail fail)
+        {
+            _failure = fail.Category;
+            return AuthenticateResult.Fail(fail.Category);
+        }
+
+        var userId = ((TokenValidation.Ok)validation).UserId;
+        if (!await users.IsActiveUserAsync(userId, Context.RequestAborted))
+        {
+            _failure = "user_inactive";
+            return AuthenticateResult.Fail(_failure);
+        }
+
+        // identity only; RBAC reads current roles from server data
+        var identity = new ClaimsIdentity([new Claim("sub", userId.ToString())], SchemeName);
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
+    }
+
+    protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        audit.AccessRejected(_failure);
+        Response.StatusCode = StatusCodes.Status401Unauthorized;
+        await Response.WriteAsJsonAsync(ErrorResponses.InvalidSession);
+    }
+}
