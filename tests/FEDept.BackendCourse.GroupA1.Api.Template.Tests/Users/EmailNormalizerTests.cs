@@ -1,4 +1,4 @@
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Users;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Users;
 using Xunit;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Users;

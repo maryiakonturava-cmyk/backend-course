@@ -1,9 +1,10 @@
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
 
 // shortcut: in-memory and per instance; move to a shared store when the API scales out
-public sealed class FailedLoginLimiter(IMemoryCache cache)
+public sealed class FailedLoginLimiter(IMemoryCache cache, TimeProvider timeProvider) : IFailedLoginLimiter
 {
     public const int MaxFailures = 5;
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(15);
@@ -16,7 +17,7 @@ public sealed class FailedLoginLimiter(IMemoryCache cache)
     {
         lock (_gate)
         {
-            var now = DateTimeOffset.UtcNow;
+            var now = timeProvider.GetUtcNow();
             attemptId = Guid.Empty;
             var attempts = cache.GetOrCreate(Key(emailRef, clientIp), entry =>
             {

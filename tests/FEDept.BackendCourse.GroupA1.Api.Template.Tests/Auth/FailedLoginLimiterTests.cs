@@ -6,7 +6,7 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Auth;
 
 public sealed class FailedLoginLimiterTests
 {
-    private readonly FailedLoginLimiter _limiter = new(new MemoryCache(new MemoryCacheOptions()));
+    private readonly FailedLoginLimiter _limiter = new(new MemoryCache(new MemoryCacheOptions()), TimeProvider.System);
 
     [Fact]
     public void FiveFailedAttempts_AllowedThenSixthBlocked()
@@ -51,7 +51,7 @@ public sealed class FailedLoginLimiterTests
     public void Release_OlderReservation_PreservesLaterFailure(int ageMinutes)
     {
         using var cache = new MemoryCache(new MemoryCacheOptions());
-        var limiter = new FailedLoginLimiter(cache);
+        var limiter = new FailedLoginLimiter(cache, TimeProvider.System);
         Assert.Null(limiter.TryBeginAttempt("ref", "10.0.0.1", out var successfulAttempt));
         var attempts = cache.Get<List<(Guid Id, DateTimeOffset StartedAt)>>("failed-login:ref:10.0.0.1")!;
         attempts[0] = (successfulAttempt, DateTimeOffset.UtcNow.AddMinutes(-ageMinutes));

@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Registration;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Registration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Hosting;

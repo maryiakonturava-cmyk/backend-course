@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Users;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -97,7 +97,7 @@ public sealed class SessionTests(RegistrationTestFactory factory) : IClassFixtur
         using var app = WithProtectedRoute();
         using var client = CreateClient(app);
         var userId = await CreateUserAsync(app.Services, NewEmail());
-        var expired = app.Services.GetRequiredService<JwtTokenService>().Issue(userId, DateTimeOffset.UtcNow.AddMinutes(-16));
+        var expired = app.Services.GetRequiredService<ITokenService>().Issue(userId, DateTimeOffset.UtcNow.AddMinutes(-16));
 
         using var response = await GetProtectedAsync(client, $"access_token={expired.AccessToken}");
 
@@ -164,7 +164,7 @@ public sealed class SessionTests(RegistrationTestFactory factory) : IClassFixtur
     public async Task Refresh_ValidTokenForMissingUser_Returns401()
     {
         using var client = CreateClient(factory);
-        var token = factory.Services.GetRequiredService<JwtTokenService>().Issue(Guid.NewGuid()).RefreshToken;
+        var token = factory.Services.GetRequiredService<ITokenService>().Issue(Guid.NewGuid()).RefreshToken;
 
         using var response = await PostWithCookieAsync(client, "/auth/refresh", $"refresh_token={token}");
 
@@ -204,7 +204,7 @@ public sealed class SessionTests(RegistrationTestFactory factory) : IClassFixtur
     {
         using var client = CreateClient(factory);
         var userId = await CreateUserAsync(factory.Services, NewEmail());
-        var expired = factory.Services.GetRequiredService<JwtTokenService>().Issue(userId, DateTimeOffset.UtcNow.AddDays(-31));
+        var expired = factory.Services.GetRequiredService<ITokenService>().Issue(userId, DateTimeOffset.UtcNow.AddDays(-31));
 
         using var response = await PostWithCookieAsync(client, "/auth/refresh", $"refresh_token={expired.RefreshToken}");
 
@@ -275,7 +275,7 @@ public sealed class SessionTests(RegistrationTestFactory factory) : IClassFixtur
     {
         using var app = factory.WithSettings(DatabaseUnavailableSettings());
         using var client = CreateClient(app);
-        var token = app.Services.GetRequiredService<JwtTokenService>().Issue(Guid.NewGuid()).AccessToken;
+        var token = app.Services.GetRequiredService<ITokenService>().Issue(Guid.NewGuid()).AccessToken;
 
         using var response = await PostWithCookieAsync(client, "/auth/logout", $"access_token={token}");
 
@@ -290,7 +290,7 @@ public sealed class SessionTests(RegistrationTestFactory factory) : IClassFixtur
     {
         using var app = WithProtectedRoute(DatabaseUnavailableSettings());
         using var client = CreateClient(app);
-        var token = app.Services.GetRequiredService<JwtTokenService>().Issue(Guid.NewGuid()).AccessToken;
+        var token = app.Services.GetRequiredService<ITokenService>().Issue(Guid.NewGuid()).AccessToken;
 
         using var response = await GetProtectedAsync(client, $"access_token={token}");
 
@@ -302,7 +302,7 @@ public sealed class SessionTests(RegistrationTestFactory factory) : IClassFixtur
     {
         using var app = factory.WithSettings(DatabaseUnavailableSettings());
         using var client = CreateClient(app);
-        var token = app.Services.GetRequiredService<JwtTokenService>().Issue(Guid.NewGuid()).RefreshToken;
+        var token = app.Services.GetRequiredService<ITokenService>().Issue(Guid.NewGuid()).RefreshToken;
 
         using var login = await LoginAsync(client, NewEmail());
         using var refresh = await PostWithCookieAsync(client, "/auth/refresh", $"refresh_token={token}");

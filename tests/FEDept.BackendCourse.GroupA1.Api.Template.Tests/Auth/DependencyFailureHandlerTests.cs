@@ -1,4 +1,6 @@
 using System.Text.Json;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
 using Microsoft.AspNetCore.Http;

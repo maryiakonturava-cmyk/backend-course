@@ -1,28 +1,12 @@
 using System.Text;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
 
-public enum TokenUse
-{
-    Access,
-    Refresh
-}
-
-public sealed record TokenPair(string AccessToken, string RefreshToken);
-
-public abstract record TokenValidation
-{
-    public sealed record Ok(Guid UserId) : TokenValidation;
-
-    public sealed record Fail(string Category) : TokenValidation;
-}
-
-public sealed class TokenSigningException(Exception innerException) : Exception("Token signing failed.", innerException);
-
-public sealed class JwtTokenService(IOptions<JwtOptions> options)
+public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider timeProvider) : ITokenService
 {
     public static readonly TimeSpan AccessLifetime = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan RefreshLifetime = TimeSpan.FromDays(30);
@@ -31,7 +15,7 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options)
     // no implicit nbf/iat/exp: the contract fixes the claim set
     private static readonly JsonWebTokenHandler Handler = new() { SetDefaultTimesOnTokenCreation = false };
 
-    public TokenPair Issue(Guid userId) => Issue(userId, DateTimeOffset.UtcNow);
+    public TokenPair Issue(Guid userId) => Issue(userId, timeProvider.GetUtcNow());
 
     public TokenPair Issue(Guid userId, DateTimeOffset issuedAt)
     {
