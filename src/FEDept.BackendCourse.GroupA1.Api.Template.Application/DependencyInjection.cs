@@ -1,6 +1,7 @@
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Rbac;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +35,9 @@ public static class DependencyInjection
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AuthAudit>();
+        services.AddSingleton<RbacAudit>();
+        // singleton: holds the process-wide policy snapshot
+        services.AddSingleton<RbacPolicyCache>();
         // scoped: both depend on the scoped repositories and unit of work
         services.AddScoped<IRegistrationService, RegistrationService>();
         services.AddScoped<ILoginService, LoginService>();
