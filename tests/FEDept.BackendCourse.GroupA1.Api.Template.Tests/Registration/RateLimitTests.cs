@@ -1,13 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Registration;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Registration;

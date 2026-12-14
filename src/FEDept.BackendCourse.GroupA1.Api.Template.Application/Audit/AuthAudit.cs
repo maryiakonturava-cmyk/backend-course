@@ -1,8 +1,8 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Extensions;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;

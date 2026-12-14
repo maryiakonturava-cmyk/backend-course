@@ -1,4 +1,4 @@
-namespace FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 
 public abstract record TokenValidation
 {

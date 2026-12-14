@@ -1,8 +1,7 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Registration;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;

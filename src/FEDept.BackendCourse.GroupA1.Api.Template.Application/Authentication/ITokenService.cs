@@ -1,3 +1,5 @@
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
+
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
 
 public interface ITokenService

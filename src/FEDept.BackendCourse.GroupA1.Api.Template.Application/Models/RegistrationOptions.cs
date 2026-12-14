@@ -1,7 +1,7 @@
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 
 
-namespace FEDept.BackendCourse.GroupA1.Api.Template.Application.Registration;
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 
 public sealed class RegistrationOptions
 {

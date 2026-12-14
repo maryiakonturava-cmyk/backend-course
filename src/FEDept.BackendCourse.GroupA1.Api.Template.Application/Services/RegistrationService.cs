@@ -3,7 +3,6 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Application.Email;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Extensions;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Registration;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Security;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Users;

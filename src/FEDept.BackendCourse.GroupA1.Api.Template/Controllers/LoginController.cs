@@ -1,6 +1,5 @@
 using System.Globalization;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Extensions;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;

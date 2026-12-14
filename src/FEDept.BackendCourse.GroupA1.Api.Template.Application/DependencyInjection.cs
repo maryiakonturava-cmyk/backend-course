@@ -1,7 +1,6 @@
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Registration;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
