@@ -1,3 +1,4 @@
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
 using Microsoft.AspNetCore.Diagnostics;

@@ -1,0 +1,43 @@
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Email;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Email;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Repositories;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        // scoped DbContext; everything that holds it must be scoped too
+        services.AddDbContext<AppDbContext>(options =>
+            options.UseNpgsql(configuration.GetConnectionString("Default")));
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IRegistrationChallengeRepository, RegistrationChallengeRepository>();
+        services.AddScoped<ILoginChallengeRepository, LoginChallengeRepository>();
+
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection("Jwt"));
+        services.AddOptions<SmtpOptions>()
+            .Bind(configuration.GetSection("Smtp"));
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddMemoryCache();
+        // singletons: stateless or internally synchronized, and they hold no scoped services
+        services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddSingleton<IFailedLoginLimiter, FailedLoginLimiter>();
+        services.AddSingleton<SmtpEmailSender>();
+        services.AddSingleton<IEmailSender>(provider => provider.GetRequiredService<SmtpEmailSender>());
+        services.AddSingleton<ILoginEmailSender>(provider => provider.GetRequiredService<SmtpEmailSender>());
+
+        return services;
+    }
+}

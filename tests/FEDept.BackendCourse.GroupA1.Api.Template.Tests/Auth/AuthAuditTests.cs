@@ -1,8 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Email;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Email;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;

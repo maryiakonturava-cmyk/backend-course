@@ -1,6 +1,8 @@
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Email;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Extensions;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Registration;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Security;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -8,7 +10,7 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Controllers;
 
 [ApiController]
 [Route("auth")]
-public sealed class RegistrationController(RegistrationService registrationService) : ControllerBase
+public sealed class RegistrationController(IRegistrationService registrationService) : ControllerBase
 {
     [HttpPost("register")]
     [EnableRateLimiting("register")]

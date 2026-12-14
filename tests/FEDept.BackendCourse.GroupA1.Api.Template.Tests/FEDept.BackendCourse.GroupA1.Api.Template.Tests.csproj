@@ -26,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\FEDept.BackendCourse.GroupA1.Api.Template\FEDept.BackendCourse.GroupA1.Api.Template.csproj" />
     <ProjectReference Include="..\..\src\FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure\FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\FEDept.BackendCourse.GroupA1.Api.Template.Application\FEDept.BackendCourse.GroupA1.Api.Template.Application.csproj" />
   </ItemGroup>
 
 </Project>

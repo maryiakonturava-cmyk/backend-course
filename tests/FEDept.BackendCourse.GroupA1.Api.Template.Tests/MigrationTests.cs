@@ -1,7 +1,5 @@
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Security;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Users;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;

@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;

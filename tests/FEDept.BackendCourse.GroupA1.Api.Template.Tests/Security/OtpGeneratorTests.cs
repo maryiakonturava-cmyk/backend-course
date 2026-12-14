@@ -1,4 +1,4 @@
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Security;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Security;
 using Xunit;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Security;

@@ -1,13 +1,13 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
@@ -16,8 +16,8 @@ public sealed class AccessCookieAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    JwtTokenService tokens,
-    AppDbContext db,
+    ITokenService tokens,
+    IUserRepository users,
     AuthAudit audit) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "AccessCookie";
@@ -51,11 +51,7 @@ public sealed class AccessCookieAuthenticationHandler(
         }
 
         var userId = ((TokenValidation.Ok)validation).UserId;
-        var user = await db.Users.AsNoTracking()
-            .Where(item => item.Id == userId)
-            .Select(item => new { item.Id, item.Status })
-            .SingleOrDefaultAsync(Context.RequestAborted);
-        if (user is not { Status: UserStatus.Active })
+        if (!await users.IsActiveAsync(userId, Context.RequestAborted))
         {
             _failure = "user_inactive";
             return AuthenticateResult.Fail(_failure);

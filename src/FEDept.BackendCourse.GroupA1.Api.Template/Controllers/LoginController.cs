@@ -1,8 +1,10 @@
 using System.Globalization;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Extensions;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Security;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -10,7 +12,7 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Controllers;
 
 [ApiController]
 [Route("auth")]
-public sealed class LoginController(LoginService loginService, AuthCookies cookies, AuthAudit audit) : ControllerBase
+public sealed class LoginController(ILoginService loginService, AuthCookies cookies, AuthAudit audit) : ControllerBase
 {
     [HttpPost("login")]
     [EnableRateLimiting("login")]

@@ -1,12 +1,11 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Email;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Security;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Email;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Registration;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Security;
-using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Users;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;

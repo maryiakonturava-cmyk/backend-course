@@ -24,30 +24,17 @@ dotnet --version
 
 ## Run locally
 
-Create the local `.env` file described in [Authentication keys](#authentication-keys). Start PostgreSQL and Mailpit, load `.env`, then run the API:
+Create the local `.env` file described in [Authentication keys](#authentication-keys). Start PostgreSQL and Mailpit, then run the API:
 
 ```bash
 docker compose up -d db mailpit
-set -a; source .env; set +a
 dotnet run --project src/FEDept.BackendCourse.GroupA1.Api.Template
 ```
 
-`dotnet run` does not read `.env` by itself. The `source` line exports its variables into the current shell, so run it once in every new terminal before `dotnet run`. If you skip it, startup fails with:
+On startup the API loads `.env` with [DotNetEnv](https://github.com/tonerdo/dotnet-env), searching the current folder and then each parent, so it also works when an IDE starts the API from the project folder. Variables already set in the environment take precedence over `.env`. If `.env` is missing or incomplete, startup fails with:
 
 ```text
 Microsoft.Extensions.Options.OptionsValidationException: Jwt:AccessSecret must be at least 32 bytes.; ...
-```
-
-To load `.env` only for a single run, without changing the current shell:
-
-```bash
-(set -a; source .env; set +a; dotnet run --project src/FEDept.BackendCourse.GroupA1.Api.Template)
-```
-
-Check that the variables are loaded:
-
-```bash
-env | grep -E '^(Jwt|Login)__' | cut -d= -f1
 ```
 
 The host-run API connects to this project's PostgreSQL at `localhost:5433` and applies pending migrations in Development. Port `5432` remains available for other local PostgreSQL instances. Mailpit is at `http://localhost:8025`.
@@ -57,10 +44,9 @@ By default, the development profiles expose the API at:
 - HTTP: `http://localhost:5117`
 - HTTPS: `https://localhost:7135`
 
-To run a specific profile (load `.env` first, as above):
+To run a specific profile:
 
 ```bash
-set -a; source .env; set +a
 dotnet run --project src/FEDept.BackendCourse.GroupA1.Api.Template --launch-profile https
 ```
 
@@ -120,7 +106,7 @@ docker compose down
 
 ## Authentication keys
 
-The API refuses to start without four keys of at least 32 bytes, all different. They are read from environment variables in a local `.env` file next to `compose.yaml` (it is git-ignored). Docker Compose loads it into the `api` container; for `dotnet run`, load it with `set -a; source .env; set +a`.
+The API refuses to start without four keys of at least 32 bytes, all different. They are read from environment variables in a local `.env` file next to `compose.yaml` (it is git-ignored). Docker Compose loads it into the `api` container; `dotnet run` loads it on startup.
 
 | Environment variable | Meaning |
 | --- | --- |

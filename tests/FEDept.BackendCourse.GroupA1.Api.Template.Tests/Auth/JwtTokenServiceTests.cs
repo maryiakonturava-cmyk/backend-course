@@ -1,4 +1,5 @@
 using System.Text;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -17,7 +18,7 @@ public sealed class JwtTokenServiceTests
         Audience = "web"
     };
 
-    private readonly JwtTokenService _service = new(Microsoft.Extensions.Options.Options.Create(Options));
+    private readonly JwtTokenService _service = new(Microsoft.Extensions.Options.Options.Create(Options), TimeProvider.System);
 
     [Fact]
     public async Task Issue_ProducesAccessAndRefreshThatValidateForTheirOwnUse()
@@ -101,7 +102,7 @@ public sealed class JwtTokenServiceTests
             RefreshSecret = Options.RefreshSecret,
             Issuer = "someone-else",
             Audience = Options.Audience
-        }));
+        }), TimeProvider.System);
 
         var pair = other.Issue(Guid.NewGuid());
 
@@ -117,7 +118,7 @@ public sealed class JwtTokenServiceTests
             RefreshSecret = Options.RefreshSecret,
             Issuer = Options.Issuer,
             Audience = "someone-else"
-        }));
+        }), TimeProvider.System);
         var pair = other.Issue(Guid.NewGuid());
 
         Assert.Equal(new TokenValidation.Fail("claims"), await _service.ValidateAsync(pair.AccessToken, TokenUse.Access));
