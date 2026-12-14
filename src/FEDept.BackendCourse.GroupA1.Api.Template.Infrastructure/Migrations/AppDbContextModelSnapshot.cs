@@ -22,6 +22,52 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.Grant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AllActions")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PermissionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PermissionId");
+
+                    b.HasIndex("RoleId", "PermissionId")
+                        .IsUnique();
+
+                    b.ToTable("Grants");
+                });
+
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.GrantAction", b =>
+                {
+                    b.Property<Guid>("GrantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PermissionActionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("GrantId", "PermissionActionId");
+
+                    b.HasIndex("PermissionActionId");
+
+                    b.ToTable("GrantActions");
+                });
+
             modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.LoginChallenge", b =>
                 {
                     b.Property<Guid>("Id")
@@ -72,6 +118,81 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Migrations
                     b.ToTable("login_challenges", (string)null);
                 });
 
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.Permission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Permissions");
+                });
+
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.PermissionAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("PermissionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PermissionId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("PermissionActions");
+                });
+
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.RbacPolicyState", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("RbacPolicyStates");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            UpdatedAt = new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Version = 0L
+                        });
+                });
+
             modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.RegistrationChallenge", b =>
                 {
                     b.Property<Guid>("Id")
@@ -118,6 +239,35 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Migrations
                     b.ToTable("registration_challenges", (string)null);
                 });
 
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.Role", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Roles");
+                });
+
             modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -150,11 +300,65 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.UserRole", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("UserId", "RoleId");
+
+                    b.HasIndex("RoleId");
+
+                    b.ToTable("UserRoles");
+                });
+
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.Grant", b =>
+                {
+                    b.HasOne("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.Permission", null)
+                        .WithMany()
+                        .HasForeignKey("PermissionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.GrantAction", b =>
+                {
+                    b.HasOne("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.Grant", null)
+                        .WithMany("Actions")
+                        .HasForeignKey("GrantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.PermissionAction", null)
+                        .WithMany()
+                        .HasForeignKey("PermissionActionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.LoginChallenge", b =>
                 {
                     b.HasOne("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.PermissionAction", b =>
+                {
+                    b.HasOne("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.Permission", null)
+                        .WithMany("Actions")
+                        .HasForeignKey("PermissionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -166,6 +370,31 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.UserRole", b =>
+                {
+                    b.HasOne("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.Grant", b =>
+                {
+                    b.Navigation("Actions");
+                });
+
+            modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.Permission", b =>
+                {
+                    b.Navigation("Actions");
                 });
 #pragma warning restore 612, 618
         }

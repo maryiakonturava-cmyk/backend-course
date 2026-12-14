@@ -54,4 +54,66 @@ public sealed class MigrationTests(RegistrationTestFactory factory) : IClassFixt
         var postgresException = Assert.IsType<PostgresException>(exception.InnerException);
         Assert.Equal(PostgresErrorCodes.UniqueViolation, postgresException.SqlState);
     }
+
+    [Fact]
+    public async Task Rbac_Tables_Exist_And_PolicyStateSeeded()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var state = Assert.Single(await db.RbacPolicyStates.ToListAsync());
+        Assert.Equal(1, state.Id);
+        Assert.Equal(0, state.Version);
+    }
+
+    [Fact]
+    public async Task Roles_RejectDuplicateName()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var name = $"role{Guid.NewGuid():N}";
+        db.Roles.Add(NewRole(name));
+        await db.SaveChangesAsync();
+
+        db.Roles.Add(NewRole(name));
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        var postgresException = Assert.IsType<PostgresException>(exception.InnerException);
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, postgresException.SqlState);
+    }
+
+    [Fact]
+    public async Task Roles_InUse_CannotBeDeletedByCascade()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Email = $"migration-{Guid.NewGuid():N}@example.com",
+            PasswordHash = "hash",
+            Status = UserStatus.Active,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        var role = NewRole($"role{Guid.NewGuid():N}");
+        db.Users.Add(user);
+        db.Roles.Add(role);
+        db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = role.Id });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        db.Roles.Remove(role);
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        var postgresException = Assert.IsType<PostgresException>(exception.InnerException);
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, postgresException.SqlState);
+    }
+
+    private static Role NewRole(string name)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new Role { Id = Guid.NewGuid(), Name = name, CreatedAt = now, UpdatedAt = now };
+    }
 }
