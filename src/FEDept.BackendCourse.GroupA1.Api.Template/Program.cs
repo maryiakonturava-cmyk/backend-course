@@ -1,3 +1,4 @@
+using DotNetEnv;
 using FEDept.BackendCourse.GroupA1.Api.Template;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
@@ -6,6 +7,10 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+
+// Loads the git-ignored .env from this or a parent folder into environment variables before configuration is built.
+// Variables already set (Compose, CI, the shell) win; with no .env file, nothing happens.
+Env.NoClobber().TraversePath().Load();
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
