@@ -1,0 +1,91 @@
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Rbac;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
+using FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
+using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Controllers;
+
+[ApiController]
+[Route("admin/rbac")]
+[RequirePermission(RbacCatalog.RbacPermission, RbacCatalog.ManageAction)]
+[ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+[ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status503ServiceUnavailable)]
+public sealed class RbacAdminController(IRbacAdminService service, RbacAudit audit) : ControllerBase, IActionFilter
+{
+    // authorization already required a valid access cookie, so sub is a GUID here
+    private Guid Actor => Guid.Parse(User.FindFirst("sub")!.Value);
+
+    [HttpGet("roles")]
+    [ProducesResponseType(typeof(IReadOnlyList<RoleDetails>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListRoles(CancellationToken ct) => Ok(await service.ListRolesAsync(ct));
+
+    [HttpPost("roles")]
+    [ProducesResponseType(typeof(RoleDetails), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CreateRole(RoleRequest request, CancellationToken ct) =>
+        Map(await service.CreateRoleAsync(Actor, request.Name!, request.Description, ct),
+            role => StatusCode(StatusCodes.Status201Created, role));
+
+    [HttpPut("roles/{roleId}")]
+    [ProducesResponseType(typeof(RoleDetails), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ReplaceRole(Guid roleId, RoleRequest request, CancellationToken ct) =>
+        Map(await service.ReplaceRoleAsync(Actor, roleId, request.Name!, request.Description, ct), Ok);
+
+    [HttpDelete("roles/{roleId}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteRole(Guid roleId, CancellationToken ct) =>
+        Map(await service.DeleteRoleAsync(Actor, roleId, ct), _ => NoContent());
+
+    // runs before the [ApiController] filter that turns an invalid model into a 400
+    [NonAction]
+    public void OnActionExecuting(ActionExecutingContext context)
+    {
+        if (!context.ModelState.IsValid)
+        {
+            audit.AdminOperation(Actor, (string)context.RouteData.Values["action"]!, null, null, null, "invalid", null);
+        }
+    }
+
+    [NonAction]
+    public void OnActionExecuted(ActionExecutedContext context)
+    {
+    }
+
+    private IActionResult Map<T>(RbacResult<T> result, Func<T, IActionResult> ok)
+    {
+        switch (result)
+        {
+            case RbacResult<T>.Ok value:
+                return ok(value.Value);
+            case RbacResult<T>.Invalid invalid:
+                ModelState.AddModelError(invalid.Field, invalid.Message);
+                return ValidationProblem(ModelState);
+            case RbacResult<T>.NotFound:
+                return NotFound(ErrorResponses.NotFound);
+            case RbacResult<T>.Conflict conflict:
+                return Conflict(conflict.Reason switch
+                {
+                    RbacConflict.NameTaken => ErrorResponses.NameTaken,
+                    RbacConflict.GrantExists => ErrorResponses.GrantExists,
+                    RbacConflict.InUse => ErrorResponses.InUse,
+                    RbacConflict.ActionInUse => ErrorResponses.ActionInUse,
+                    RbacConflict.LastAdmin => ErrorResponses.LastAdmin,
+                    _ => throw new InvalidOperationException("Unknown RBAC conflict.")
+                });
+            default:
+                throw new InvalidOperationException("Unknown RBAC result.");
+        }
+    }
+}

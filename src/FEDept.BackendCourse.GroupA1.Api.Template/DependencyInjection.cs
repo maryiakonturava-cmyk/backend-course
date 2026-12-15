@@ -75,7 +75,7 @@ public static class DependencyInjection
                     .WithOrigins(frontend.Value.Origin)
                     .AllowCredentials()
                     .WithHeaders("Content-Type", CsrfMiddleware.HeaderName)
-                    .WithMethods("GET", "POST"));
+                    .WithMethods("GET", "POST", "PUT", "DELETE"));
             }
         });
         services.AddExceptionHandler<DependencyFailureHandler>();

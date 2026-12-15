@@ -1,0 +1,17 @@
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
+
+namespace FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
+
+// every change locks the policy row, bumps the version and writes an audit line, in one transaction
+public interface IRbacAdminService
+{
+    // ordered by name
+    Task<IReadOnlyList<RoleDetails>> ListRolesAsync(CancellationToken ct);
+
+    Task<RbacResult<RoleDetails>> CreateRoleAsync(Guid actorUserId, string name, string? description, CancellationToken ct);
+
+    Task<RbacResult<RoleDetails>> ReplaceRoleAsync(Guid actorUserId, Guid roleId, string name, string? description, CancellationToken ct);
+
+    // Conflict(InUse) while a grant or a user link uses the role
+    Task<RbacResult<Guid>> DeleteRoleAsync(Guid actorUserId, Guid roleId, CancellationToken ct);
+}
