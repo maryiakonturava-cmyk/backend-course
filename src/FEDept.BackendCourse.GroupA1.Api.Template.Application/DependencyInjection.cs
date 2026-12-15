@@ -49,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<IRegistrationService, RegistrationService>();
         services.AddScoped<ILoginService, LoginService>();
         services.AddScoped<IRbacBootstrapService, RbacBootstrapService>();
+        services.AddScoped<IRbacAuthorizer, RbacAuthorizer>();
 
         return services;
     }

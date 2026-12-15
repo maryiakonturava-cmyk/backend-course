@@ -49,6 +49,48 @@ public sealed class BootstrapTests(RegistrationTestFactory factory) : IClassFixt
         Assert.Contains("RBAC_BOOTSTRAP_ADMIN_USER_ID must be a GUID.", exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Startup_WithoutEnvVar_StaysEmpty_ThenWithEnvVar_Bootstraps()
+    {
+        // own database: the lifecycle test above bootstraps the class database
+        var app = new RegistrationTestFactory();
+        await app.InitializeAsync();
+        try
+        {
+            using (var client = app.CreateClient())
+            using (var health = await client.GetAsync("/health"))
+            {
+                Assert.Equal("Healthy", await health.Content.ReadAsStringAsync());
+            }
+
+            using (var scope = app.Services.CreateScope())
+            {
+                Assert.Empty(await scope.ServiceProvider.GetRequiredService<AppDbContext>().Roles.ToListAsync());
+            }
+
+            var adminId = await AuthTestKit.CreateUserAsync(app.Services, AuthTestKit.NewEmail());
+            using (var configured = app.WithSettings(new Dictionary<string, string?> { ["RBAC_BOOTSTRAP_ADMIN_USER_ID"] = adminId.ToString() }))
+            using (var client = AuthTestKit.CreateClient(configured))
+            using (await client.GetAsync("/health"))
+            {
+            }
+
+            using var afterScope = app.Services.CreateScope();
+            var db = afterScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var adminRoles = await (
+                from link in db.UserRoles
+                join role in db.Roles on link.RoleId equals role.Id
+                where link.UserId == adminId
+                select role.Name).ToListAsync();
+            Assert.Equal(["admin"], adminRoles);
+            Assert.Equal(1, (await db.RbacPolicyStates.SingleAsync()).Version);
+        }
+        finally
+        {
+            await ((IAsyncLifetime)app).DisposeAsync();
+        }
+    }
+
     private async Task<RbacBootstrapResult> BootstrapAsync(Guid? adminUserId)
     {
         using var scope = factory.Services.CreateScope();

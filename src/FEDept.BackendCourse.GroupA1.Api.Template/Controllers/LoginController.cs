@@ -5,12 +5,14 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Controllers;
 
 [ApiController]
+[AllowAnonymous]
 [Route("auth")]
 public sealed class LoginController(ILoginService loginService, AuthCookies cookies, AuthAudit audit) : ControllerBase
 {

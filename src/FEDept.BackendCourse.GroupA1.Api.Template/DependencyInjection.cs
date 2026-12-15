@@ -3,9 +3,11 @@ using System.Threading.RateLimiting;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
+using FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
@@ -59,6 +61,11 @@ public static class DependencyInjection
         services.AddAuthentication(AccessCookieAuthenticationHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, AccessCookieAuthenticationHandler>(AccessCookieAuthenticationHandler.SchemeName, null);
         services.AddAuthorization();
+        // scoped: it reads the policy through the scoped IRbacAuthorizer
+        services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+        // replaces the default handler to write the 403 and 503 bodies
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, RbacAuthorizationResultHandler>();
+        services.AddHostedService<RbacStartupService>();
         services.AddCors();
         services.AddOptions<CorsOptions>().Configure<IOptions<FrontendOptions>>((cors, frontend) =>
         {
@@ -77,7 +84,9 @@ public static class DependencyInjection
 
         // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
         services.AddOpenApi();
-        services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
+        services.AddHealthChecks()
+            .AddDbContextCheck<AppDbContext>()
+            .AddCheck<RbacPolicyHealthCheck>("rbac");
 
         return services;
     }

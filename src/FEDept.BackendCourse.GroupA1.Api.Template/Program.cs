@@ -40,7 +40,7 @@ if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Dat
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
 app.UseExceptionHandler(new ExceptionHandlerOptions { SuppressDiagnosticsCallback = _ => false });
@@ -65,7 +65,8 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.MapHealthChecks("/health")
-    .WithName("GetHealth");
+    .WithName("GetHealth")
+    .AllowAnonymous();
 
 app.Run();
 

@@ -12,6 +12,7 @@ public static class ErrorResponses
     public static readonly ErrorResponse AttemptsExhausted = new("too_many_requests", "Too many incorrect codes. Sign in again.");
     public static readonly ErrorResponse CsrfRejected = new("csrf_rejected", "The request origin is not allowed.");
     public static readonly ErrorResponse HttpsRequired = new("https_required", "Use HTTPS.");
+    public static readonly ErrorResponse Forbidden = new("forbidden", "You do not have permission to perform this operation.");
     public static readonly ErrorResponse ServiceUnavailable = new("service_unavailable", "The service is temporarily unavailable. Try again later.");
 
     public static RetryAfterResponse TooManyRequests(int retryAfterSeconds) =>
