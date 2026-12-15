@@ -48,6 +48,34 @@ public sealed class RbacAdminController(IRbacAdminService service, RbacAudit aud
     public async Task<IActionResult> DeleteRole(Guid roleId, CancellationToken ct) =>
         Map(await service.DeleteRoleAsync(Actor, roleId, ct), _ => NoContent());
 
+    [HttpGet("permissions")]
+    [ProducesResponseType(typeof(IReadOnlyList<PermissionDetails>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListPermissions(CancellationToken ct) => Ok(await service.ListPermissionsAsync(ct));
+
+    [HttpPost("permissions")]
+    [ProducesResponseType(typeof(PermissionDetails), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CreatePermission(PermissionRequest request, CancellationToken ct) =>
+        Map(await service.CreatePermissionAsync(Actor, request.Name!, request.Description, request.Actions!, ct),
+            permission => StatusCode(StatusCodes.Status201Created, permission));
+
+    [HttpPut("permissions/{permissionId}")]
+    [ProducesResponseType(typeof(PermissionDetails), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ReplacePermission(Guid permissionId, PermissionRequest request, CancellationToken ct) =>
+        Map(await service.ReplacePermissionAsync(Actor, permissionId, request.Name!, request.Description, request.Actions!, ct), Ok);
+
+    [HttpDelete("permissions/{permissionId}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeletePermission(Guid permissionId, CancellationToken ct) =>
+        Map(await service.DeletePermissionAsync(Actor, permissionId, ct), _ => NoContent());
+
     // runs before the [ApiController] filter that turns an invalid model into a 400
     [NonAction]
     public void OnActionExecuting(ActionExecutingContext context)

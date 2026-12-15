@@ -526,6 +526,132 @@ paths:
           description: in_use.
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /admin/rbac/permissions:
+    get:
+      tags: [Rbac]
+      operationId: listPermissions
+      security:
+        - accessCookie: []
+      summary: List permissions
+      description: Returns every permission with its actions, sorted by name; actions are sorted too.
+      responses:
+        '200':
+          description: All permissions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PermissionDetails'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      tags: [Rbac]
+      operationId: createPermission
+      security:
+        - accessCookie: []
+      summary: Create a permission with its actions
+      description: The name and every action are trimmed and lowercased; actions must not repeat after that.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PermissionRequest'
+            example:
+              name: reports
+              description: Monthly reports
+              actions: [read, export]
+      responses:
+        '201':
+          description: Permission created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: name_taken.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /admin/rbac/permissions/{permissionId}:
+    parameters:
+      - name: permissionId
+        in: path
+        required: true
+        description: An invalid GUID returns 400.
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Rbac]
+      operationId: replacePermission
+      security:
+        - accessCookie: []
+      summary: Replace a permission's name, description and action set
+      description: >-
+        Kept actions stay as they are, missing ones are removed and new ones added. All-actions grants
+        follow the new set; removing an action that a grant lists explicitly is rejected. A change that
+        leaves no user with rbac@manage is rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PermissionRequest'
+      responses:
+        '200':
+          description: Permission replaced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: action_in_use, name_taken or last_admin.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    delete:
+      tags: [Rbac]
+      operationId: deletePermission
+      security:
+        - accessCookie: []
+      summary: Delete an unused permission
+      description: Deletes the permission and its actions. A permission that any grant uses cannot be deleted.
+      responses:
+        '204':
+          description: Permission deleted; no body.
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: in_use.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
   securitySchemes:
     accessCookie:
@@ -1021,6 +1147,49 @@ components:
           type: string
         description:
           type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PermissionRequest:
+      type: object
+      required: [name, actions]
+      properties:
+        name:
+          type: string
+          description: >-
+            Trimmed and lowercased, then must match ^[a-z][a-z0-9._-]{0,63}$. Unique among permissions.
+          example: reports
+        description:
+          type: [string, 'null']
+          description: Trimmed; blank becomes null. At most 500 characters.
+        actions:
+          type: array
+          minItems: 1
+          maxItems: 64
+          description: Each is trimmed and lowercased, then follows the name pattern; no repeats after that.
+          items:
+            type: string
+          example: [read, export]
+    PermissionDetails:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, actions, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        actions:
+          type: array
+          description: Sorted by ordinal value.
+          items:
+            type: string
         createdAt:
           type: string
           format: date-time

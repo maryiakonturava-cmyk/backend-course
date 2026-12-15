@@ -14,4 +14,17 @@ public interface IRbacAdminService
 
     // Conflict(InUse) while a grant or a user link uses the role
     Task<RbacResult<Guid>> DeleteRoleAsync(Guid actorUserId, Guid roleId, CancellationToken ct);
+
+    // ordered by name
+    Task<IReadOnlyList<PermissionDetails>> ListPermissionsAsync(CancellationToken ct);
+
+    Task<RbacResult<PermissionDetails>> CreatePermissionAsync(Guid actorUserId, string name, string? description,
+        IReadOnlyList<string?> actions, CancellationToken ct);
+
+    // kept actions keep their ids; Conflict(ActionInUse) when a removed action is listed by a grant
+    Task<RbacResult<PermissionDetails>> ReplacePermissionAsync(Guid actorUserId, Guid permissionId, string name, string? description,
+        IReadOnlyList<string?> actions, CancellationToken ct);
+
+    // Conflict(InUse) while any grant uses the permission
+    Task<RbacResult<Guid>> DeletePermissionAsync(Guid actorUserId, Guid permissionId, CancellationToken ct);
 }
