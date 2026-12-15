@@ -32,15 +32,23 @@ public static class DependencyInjection
         services.AddOptions<LoginOptions>()
             .Bind(configuration.GetSection("Login"))
             .ValidateOnStart();
+        // a flat env var, not a section, so it is copied by hand
+        services.AddOptions<RbacOptions>()
+            .Configure(options => options.BootstrapAdminUserId = configuration[RbacOptions.BootstrapAdminUserIdKey])
+            .Validate(options => string.IsNullOrWhiteSpace(options.BootstrapAdminUserId)
+                    || Guid.TryParse(options.BootstrapAdminUserId, out _),
+                "RBAC_BOOTSTRAP_ADMIN_USER_ID must be a GUID.")
+            .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AuthAudit>();
         services.AddSingleton<RbacAudit>();
         // singleton: holds the process-wide policy snapshot
         services.AddSingleton<RbacPolicyCache>();
-        // scoped: both depend on the scoped repositories and unit of work
+        // scoped: they depend on the scoped repositories and unit of work
         services.AddScoped<IRegistrationService, RegistrationService>();
         services.AddScoped<ILoginService, LoginService>();
+        services.AddScoped<IRbacBootstrapService, RbacBootstrapService>();
 
         return services;
     }

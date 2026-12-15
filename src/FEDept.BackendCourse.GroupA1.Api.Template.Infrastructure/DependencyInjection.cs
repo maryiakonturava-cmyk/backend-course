@@ -23,6 +23,11 @@ public static class DependencyInjection
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRegistrationChallengeRepository, RegistrationChallengeRepository>();
         services.AddScoped<ILoginChallengeRepository, LoginChallengeRepository>();
+        services.AddScoped<IRoleRepository, RoleRepository>();
+        services.AddScoped<IPermissionRepository, PermissionRepository>();
+        services.AddScoped<IGrantRepository, GrantRepository>();
+        services.AddScoped<IUserRoleRepository, UserRoleRepository>();
+        services.AddScoped<IRbacPolicyRepository, RbacPolicyRepository>();
 
         services.AddOptions<JwtOptions>()
             .Bind(configuration.GetSection("Jwt"));
