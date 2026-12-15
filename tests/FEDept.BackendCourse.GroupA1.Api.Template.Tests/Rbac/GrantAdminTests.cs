@@ -171,6 +171,59 @@ public sealed class GrantAdminTests : IClassFixture<RegistrationTestFactory>, ID
     }
 
     [Fact]
+    public async Task Replace_UnknownRoleOrPermission_Returns404()
+    {
+        var cookie = await AdminCookieAsync();
+        var (roleId, permissionId) = await NewRoleAndPermissionAsync(cookie, "read");
+        var grantId = await CreateGrantAsync(cookie, roleId, permissionId, "read");
+
+        using var unknownRole = await SendAsync(_client, HttpMethod.Put, $"{Grants}/{grantId}", cookie,
+            new { roleId = Guid.NewGuid(), permissionId });
+        using var unknownPermission = await SendAsync(_client, HttpMethod.Put, $"{Grants}/{grantId}", cookie,
+            new { roleId, permissionId = Guid.NewGuid() });
+
+        await AssertErrorAsync(unknownRole, HttpStatusCode.NotFound, "not_found");
+        await AssertErrorAsync(unknownPermission, HttpStatusCode.NotFound, "not_found");
+    }
+
+    [Fact]
+    public async Task Replace_ToPairOfAnotherGrant_Returns409GrantExists()
+    {
+        var cookie = await AdminCookieAsync();
+        var (roleId, firstPermissionId) = await NewRoleAndPermissionAsync(cookie, "read");
+        var (_, secondPermissionId) = await NewRoleAndPermissionAsync(cookie, "read");
+        await CreateGrantAsync(cookie, roleId, firstPermissionId);
+        var grantId = await CreateGrantAsync(cookie, roleId, secondPermissionId);
+        var version = await GetVersionAsync(_app.Services);
+
+        using var response = await SendAsync(_client, HttpMethod.Put, $"{Grants}/{grantId}", cookie,
+            new { roleId, permissionId = firstPermissionId });
+
+        await AssertErrorAsync(response, HttpStatusCode.Conflict, "grant_exists");
+        Assert.Equal(version, await GetVersionAsync(_app.Services));
+        Assert.Equal(secondPermissionId, (await FindGrantAsync(cookie, grantId)).GetProperty("permissionId").GetGuid());
+    }
+
+    [Fact]
+    public async Task Replace_MovingAdminRbacGrantToOtherPermission_Returns409LastAdmin_VersionUnchanged()
+    {
+        var cookie = await AdminCookieAsync();
+        var grantId = await AdminRbacGrantIdAsync();
+        var adminGrant = await FindGrantAsync(cookie, grantId);
+        var (_, otherPermissionId) = await NewRoleAndPermissionAsync(cookie, "read");
+        var version = await GetVersionAsync(_app.Services);
+
+        using var response = await SendAsync(_client, HttpMethod.Put, $"{Grants}/{grantId}", cookie,
+            new { roleId = adminGrant.GetProperty("roleId").GetGuid(), permissionId = otherPermissionId });
+
+        await AssertErrorAsync(response, HttpStatusCode.Conflict, "last_admin");
+        Assert.Equal(version, await GetVersionAsync(_app.Services));
+        var stored = await FindGrantAsync(cookie, grantId);
+        Assert.Equal(adminGrant.GetProperty("permissionId").GetGuid(), stored.GetProperty("permissionId").GetGuid());
+        Assert.Equal([RbacCatalog.ManageAction], Actions(stored));
+    }
+
+    [Fact]
     public async Task Delete_AdminRbacGrant_Returns409LastAdmin_GrantAndVersionUnchanged()
     {
         var cookie = await AdminCookieAsync();

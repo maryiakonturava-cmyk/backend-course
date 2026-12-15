@@ -34,6 +34,18 @@ public sealed class RbacPolicyCacheTests
     }
 
     [Fact]
+    public async Task Reloads_WhenDatabaseVersionOlder()
+    {
+        await _cache.GetAsync(5, LoadVersion(5), CancellationToken.None);
+
+        // a restored database or a lagging replica: the cached policy is no longer the stored one
+        var reloaded = await _cache.GetAsync(3, LoadVersion(3), CancellationToken.None);
+
+        Assert.Equal(3, reloaded?.Version);
+        Assert.Equal(2, _loads);
+    }
+
+    [Fact]
     public async Task FailedLoad_ClearsSnapshotAndReturnsNull_ThenRetries()
     {
         await _cache.GetAsync(1, LoadVersion(1), CancellationToken.None);

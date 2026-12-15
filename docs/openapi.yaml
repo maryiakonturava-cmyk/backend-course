@@ -27,18 +27,18 @@ paths:
       tags: [Health]
       operationId: getHealth
       security: []
-      summary: Check API and database health
-      description: Runs an EF Core connection check against PostgreSQL.
+      summary: Check API, database and RBAC policy health
+      description: Runs an EF Core connection check against PostgreSQL and checks that the RBAC policy loads.
       responses:
         '200':
-          description: API is running and the database is reachable.
+          description: API is running, the database is reachable and the RBAC policy is loaded.
           content:
             text/plain:
               schema:
                 type: string
                 const: Healthy
         '503':
-          description: The database is unreachable.
+          description: The database is unreachable, or the RBAC policy cannot be loaded.
           content:
             text/plain:
               schema:

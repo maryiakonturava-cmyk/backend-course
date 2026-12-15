@@ -251,6 +251,28 @@ public sealed class RoleAdminTests(RegistrationTestFactory factory) : IClassFixt
         }
     }
 
+    [Theory]
+    [InlineData("PUT")]
+    [InlineData("DELETE")]
+    public async Task CrossOriginChange_WithoutCsrfHeader_Returns403CsrfRejected_VersionUnchanged(string method)
+    {
+        var (client, cookie) = await AdminAsync();
+        var (roleId, name) = await CreateRoleAsync(client, cookie, UniqueName("role"));
+        var version = await GetVersionAsync(factory.Services);
+        using var request = new HttpRequestMessage(new HttpMethod(method), $"{Roles}/{roleId}")
+        {
+            Content = method == "PUT" ? JsonContent.Create(new { name = UniqueName("role") }) : null
+        };
+        request.Headers.Add("Cookie", cookie);
+        request.Headers.Add("Origin", "https://evil.example.test");
+
+        using var response = await client.SendAsync(request);
+
+        await AssertErrorAsync(response, HttpStatusCode.Forbidden, "csrf_rejected");
+        Assert.Equal(version, await GetVersionAsync(factory.Services));
+        Assert.Equal(roleId, await RoleIdAsync(name));
+    }
+
     private async Task<(HttpClient Client, string Cookie)> AdminAsync()
     {
         var admin = await EnsureAdminAsync(factory.Services);

@@ -26,6 +26,6 @@ public sealed class RbacAudit(ILogger<RbacAudit> logger)
     public void SnapshotReloadFailed(string errorType) =>
         logger.LogError("RBAC audit EventName={EventName} ErrorType={ErrorType}", "SnapshotReloadFailed", errorType);
 
-    public void BootstrapSkipped(string reason) =>
-        logger.LogWarning("RBAC audit EventName={EventName} Reason={Reason}", "BootstrapSkipped", reason);
+    public void BootstrapSkipped(string reason, string? errorType = null) =>
+        logger.LogWarning("RBAC audit EventName={EventName} Reason={Reason} ErrorType={ErrorType}", "BootstrapSkipped", reason, errorType);
 }

@@ -115,13 +115,13 @@ The API refuses to start without four keys of at least 32 bytes, all different. 
 | `Login__ChallengeHmacKey` | HMAC key for sign-in OTP and magic-link secrets. |
 | `Login__AuditHmacKey` | HMAC key for pseudonymous identifiers in audit logs. |
 
-Create `.env` from the committed [`.env.example`](.env.example), then fill in every empty value:
+Create `.env` from the committed [`.env.example`](.env.example), then fill in the four keys:
 
 ```bash
 cp .env.example .env
 ```
 
-Generate each value with `openssl rand -base64 32`.
+Generate each key with `openssl rand -base64 32`. Leave `RBAC_BOOTSTRAP_ADMIN_USER_ID` empty for now: it takes a user id (GUID), not a key, and any other value stops the API at startup (see [First RBAC admin](#first-rbac-admin)).
 
 Other sign-in settings:
 
@@ -147,11 +147,21 @@ Registration rate limits. Each endpoint has its own counter per client IP; users
 Cross-origin browser POSTs must send `X-CSRF-Protection: 1` and use `credentials: "include"`.
 Forwarded headers trust loopback proxies only. Add non-loopback proxy addresses to `KnownProxies` or `KnownIPNetworks`; do not clear those trust lists.
 
+## First RBAC admin
+
+Every endpoint except `/health`, the OpenAPI document and `/auth/*` needs a permission, and `/admin/rbac/*` needs `rbac` `manage`, which only the `admin` role has. On an empty database the API creates the roles and permissions once, at startup, and only when `RBAC_BOOTSTRAP_ADMIN_USER_ID` names an existing user. Until then it logs `BootstrapSkipped` and writes nothing, so nobody can reach `/admin/rbac`.
+
+1. Start the API with the variable empty, register an account and confirm it.
+2. Find its id: `docker compose exec db psql -U postgres -d groupa1 -c 'SELECT "Id", "Email" FROM "Users";'` lists every user (the `sub` claim of its access token holds the same id).
+3. Put the id in `.env` as `RBAC_BOOTSTRAP_ADMIN_USER_ID` and restart the API (`docker compose up -d api` recreates the container with the new value).
+
+That user gets `admin`, and every active user gets `user`. Later starts skip bootstrap, so the variable can stay set or be removed; from then on, manage roles through `/admin/rbac`.
+
 ## Endpoints
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Returns `200 Healthy` when the API and PostgreSQL are reachable, `503 Unhealthy` otherwise. |
+| `GET` | `/health` | Returns `200 Healthy` when PostgreSQL is reachable and the RBAC policy loads, `503 Unhealthy` otherwise. |
 | `POST` | `/auth/register` | Register an account; may send an email confirmation. |
 | `POST` | `/auth/register/confirm` | Confirm registration with an OTP or magic-link token. |
 | `POST` | `/auth/register/resend` | Send a new registration code or link. |
@@ -160,6 +170,7 @@ Forwarded headers trust loopback proxies only. Add non-loopback proxy addresses 
 | `POST` | `/auth/login/resend` | Send a new code or link for an attempt. |
 | `POST` | `/auth/refresh` | New token pair from the refresh cookie. |
 | `POST` | `/auth/logout` | Clear both session cookies. |
+| `GET`, `POST`, `PUT`, `DELETE` | `/admin/rbac/*` | Manage roles, permissions, grants and user roles; needs `rbac` `manage`. |
 
 Example requests are available in [`FEDept.BackendCourse.GroupA1.Api.Template.http`](src/FEDept.BackendCourse.GroupA1.Api.Template/FEDept.BackendCourse.GroupA1.Api.Template.http).
 

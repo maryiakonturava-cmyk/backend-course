@@ -157,6 +157,39 @@ public sealed class PermissionAdminTests(RegistrationTestFactory factory) : ICla
     }
 
     [Fact]
+    public async Task Replace_RemovingManageUnderAllActionsAdminGrant_Returns409LastAdmin_VersionUnchanged()
+    {
+        var (client, cookie) = await AdminAsync();
+        var rbacId = await PermissionIdAsync(RbacCatalog.RbacPermission);
+        var grant = await AdminRbacGrantAsync(client, cookie, rbacId);
+        var grantPath = $"/admin/rbac/grants/{grant.GetProperty("id").GetGuid()}";
+        var roleId = grant.GetProperty("roleId").GetGuid();
+        using (var toAll = await SendAsync(client, HttpMethod.Put, grantPath, cookie, new { roleId, permissionId = rbacId }))
+        {
+            Assert.Equal(HttpStatusCode.OK, toAll.StatusCode);
+        }
+
+        try
+        {
+            var version = await GetVersionAsync(factory.Services);
+
+            // no grant lists `manage` explicitly, so the only guard left is the last-admin check
+            using var response = await SendAsync(client, HttpMethod.Put, $"{Permissions}/{rbacId}", cookie,
+                new { name = RbacCatalog.RbacPermission, actions = new[] { "audit" } });
+
+            await AssertErrorAsync(response, HttpStatusCode.Conflict, "last_admin");
+            Assert.Equal(version, await GetVersionAsync(factory.Services));
+            Assert.Equal([RbacCatalog.ManageAction], Actions(await FindAsync(client, cookie, rbacId)));
+        }
+        finally
+        {
+            using var restore = await SendAsync(client, HttpMethod.Put, grantPath, cookie,
+                new { roleId, permissionId = rbacId, actions = new[] { RbacCatalog.ManageAction } });
+            Assert.Equal(HttpStatusCode.OK, restore.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task Delete_WithGrant_Returns409InUse()
     {
         var (client, cookie) = await AdminAsync();
@@ -240,6 +273,14 @@ public sealed class PermissionAdminTests(RegistrationTestFactory factory) : ICla
             Actions = [.. actionIds.Select(id => new GrantAction { GrantId = grantId, PermissionActionId = id })]
         });
         await db.SaveChangesAsync();
+    }
+
+    private static async Task<JsonElement> AdminRbacGrantAsync(HttpClient client, string cookie, Guid rbacId)
+    {
+        using var response = await SendAsync(client, HttpMethod.Get, "/admin/rbac/grants", cookie);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray()
+            .Single(grant => grant.GetProperty("permissionId").GetGuid() == rbacId);
     }
 
     private async Task<Guid> PermissionIdAsync(string name)

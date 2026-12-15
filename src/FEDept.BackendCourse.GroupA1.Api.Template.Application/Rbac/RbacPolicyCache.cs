@@ -9,12 +9,13 @@ public sealed class RbacPolicyCache(RbacAudit audit)
     private readonly SemaphoreSlim _reloadLock = new(1, 1);
     private RbacPolicySnapshot? _current;
 
-    // returns a snapshot with Version >= databaseVersion, or null when loading failed
+    // reuses the snapshot only when its version equals databaseVersion, else loads the current one; null when loading failed.
+    // a lower database version (restore, failover) reloads too: the cached policy is no longer the stored one
     public async Task<RbacPolicySnapshot?> GetAsync(long databaseVersion,
         Func<CancellationToken, Task<RbacPolicySnapshot>> load, CancellationToken ct)
     {
         var current = Volatile.Read(ref _current);
-        if (current is not null && current.Version >= databaseVersion)
+        if (current is not null && current.Version == databaseVersion)
         {
             return current;
         }
@@ -23,7 +24,7 @@ public sealed class RbacPolicyCache(RbacAudit audit)
         try
         {
             current = Volatile.Read(ref _current);
-            if (current is not null && current.Version >= databaseVersion)
+            if (current is not null && current.Version == databaseVersion)
             {
                 return current;
             }
