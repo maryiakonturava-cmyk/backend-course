@@ -782,6 +782,77 @@ paths:
           description: last_admin.
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /admin/rbac/users/{userId}/roles:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        description: An invalid GUID returns 400.
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Rbac]
+      operationId: getUserRoles
+      security:
+        - accessCookie: []
+      summary: Read a user's roles
+      description: Returns only the user id and role ids; no profile fields.
+      responses:
+        '200':
+          description: The user's roles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRolesDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    put:
+      tags: [Rbac]
+      operationId: replaceUserRoles
+      security:
+        - accessCookie: []
+      summary: Replace a user's roles
+      description: >-
+        Replaces every role link of the user; an empty list removes all roles. A change that leaves no
+        user with rbac@manage is rejected. The change applies to the user's next request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRolesRequest'
+            example:
+              roleIds: [2c4f09ad-610b-4c89-9c35-6df3ab02dbb9]
+      responses:
+        '200':
+          description: Roles replaced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRolesDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The user or one of the roles does not exist.
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: last_admin.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
   securitySchemes:
     accessCookie:
@@ -1370,6 +1441,31 @@ components:
         updatedAt:
           type: string
           format: date-time
+    UserRolesRequest:
+      type: object
+      required: [roleIds]
+      properties:
+        roleIds:
+          type: array
+          uniqueItems: true
+          description: The complete new set of role ids; must not repeat.
+          items:
+            type: string
+            format: uuid
+    UserRolesDetails:
+      type: object
+      additionalProperties: false
+      required: [userId, roleIds]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        roleIds:
+          type: array
+          description: Sorted by ordinal value.
+          items:
+            type: string
+            format: uuid
     RetryAfterResponse:
       type: object
       required: [code, message, retryAfterSeconds]

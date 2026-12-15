@@ -40,4 +40,11 @@ public interface IRbacAdminService
         IReadOnlyList<string?>? actions, CancellationToken ct);
 
     Task<RbacResult<Guid>> DeleteGrantAsync(Guid actorUserId, Guid grantId, CancellationToken ct);
+
+    // read only: no version change
+    Task<RbacResult<UserRolesDetails>> GetUserRolesAsync(Guid actorUserId, Guid userId, CancellationToken ct);
+
+    // replaces every link of the user; an empty list removes all roles
+    Task<RbacResult<UserRolesDetails>> ReplaceUserRolesAsync(Guid actorUserId, Guid userId, IReadOnlyList<Guid> roleIds,
+        CancellationToken ct);
 }

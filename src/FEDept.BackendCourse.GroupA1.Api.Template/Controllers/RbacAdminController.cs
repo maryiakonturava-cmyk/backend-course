@@ -105,6 +105,21 @@ public sealed class RbacAdminController(IRbacAdminService service, RbacAudit aud
     public async Task<IActionResult> DeleteGrant(Guid grantId, CancellationToken ct) =>
         Map(await service.DeleteGrantAsync(Actor, grantId, ct), _ => NoContent());
 
+    [HttpGet("users/{userId}/roles")]
+    [ProducesResponseType(typeof(UserRolesDetails), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetUserRoles(Guid userId, CancellationToken ct) =>
+        Map(await service.GetUserRolesAsync(Actor, userId, ct), Ok);
+
+    [HttpPut("users/{userId}/roles")]
+    [ProducesResponseType(typeof(UserRolesDetails), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ReplaceUserRoles(Guid userId, UserRolesRequest request, CancellationToken ct) =>
+        Map(await service.ReplaceUserRolesAsync(Actor, userId, request.RoleIds!, ct), Ok);
+
     // runs before the [ApiController] filter that turns an invalid model into a 400
     [NonAction]
     public void OnActionExecuting(ActionExecutingContext context)

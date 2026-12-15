@@ -12,12 +12,15 @@ public sealed class RbacAdminService(
     IRoleRepository roles,
     IPermissionRepository permissions,
     IGrantRepository grants,
+    IUserRoleRepository userRoles,
+    IUserRepository users,
     RbacAudit audit,
     TimeProvider timeProvider) : IRbacAdminService
 {
     private const string RoleEntity = "role";
     private const string PermissionEntity = "permission";
     private const string GrantEntity = "grant";
+    private const string UserEntity = "user";
 
     public async Task<IReadOnlyList<RoleDetails>> ListRolesAsync(CancellationToken ct) =>
         [.. (await roles.ListAsync(ct)).Select(ToDetails)];
@@ -71,7 +74,7 @@ public sealed class RbacAdminService(
     }
 
     public Task<RbacResult<Guid>> DeleteRoleAsync(Guid actorUserId, Guid roleId, CancellationToken ct) =>
-        ChangeAsync<Guid>(actorUserId, "DeleteRole", RoleEntity, roleId, RbacConflict.NameTaken, id => id, async token =>
+        ChangeAsync<Guid>(actorUserId, "DeleteRole", RoleEntity, roleId, null, id => id, async token =>
         {
             if (await roles.FindAsync(roleId, token) is not { } role)
             {
@@ -159,7 +162,7 @@ public sealed class RbacAdminService(
     }
 
     public Task<RbacResult<Guid>> DeletePermissionAsync(Guid actorUserId, Guid permissionId, CancellationToken ct) =>
-        ChangeAsync<Guid>(actorUserId, "DeletePermission", PermissionEntity, permissionId, RbacConflict.NameTaken, id => id, async token =>
+        ChangeAsync<Guid>(actorUserId, "DeletePermission", PermissionEntity, permissionId, null, id => id, async token =>
         {
             if (await permissions.FindAsync(permissionId, token) is not { } permission)
             {
@@ -259,7 +262,7 @@ public sealed class RbacAdminService(
     }
 
     public Task<RbacResult<Guid>> DeleteGrantAsync(Guid actorUserId, Guid grantId, CancellationToken ct) =>
-        ChangeAsync<Guid>(actorUserId, "DeleteGrant", GrantEntity, grantId, RbacConflict.GrantExists, id => id, async token =>
+        ChangeAsync<Guid>(actorUserId, "DeleteGrant", GrantEntity, grantId, null, id => id, async token =>
         {
             if (await grants.FindAsync(grantId, token) is not { } grant)
             {
@@ -271,13 +274,45 @@ public sealed class RbacAdminService(
             return new RbacResult<Guid>.Ok(grantId);
         }, ct);
 
+    public async Task<RbacResult<UserRolesDetails>> GetUserRolesAsync(Guid actorUserId, Guid userId, CancellationToken ct)
+    {
+        if (await users.FindByIdAsync(userId, ct) is null)
+        {
+            return Rejected(actorUserId, "GetUserRoles", UserEntity, userId, RbacResult<UserRolesDetails>.NotFound.Instance);
+        }
+
+        return new RbacResult<UserRolesDetails>.Ok(ToDetails(userId, await userRoles.GetRoleIdsAsync(userId, ct)));
+    }
+
+    public Task<RbacResult<UserRolesDetails>> ReplaceUserRolesAsync(Guid actorUserId, Guid userId, IReadOnlyList<Guid> roleIds,
+        CancellationToken ct)
+    {
+        const string operation = "ReplaceUserRoles";
+        if (roleIds.Distinct().Count() != roleIds.Count)
+        {
+            return Task.FromResult(Rejected(actorUserId, operation, UserEntity, userId,
+                new RbacResult<UserRolesDetails>.Invalid("roleIds", "Role ids must not repeat.")));
+        }
+
+        return ChangeAsync<UserRolesDetails>(actorUserId, operation, UserEntity, userId, null, details => details.UserId, async token =>
+        {
+            if (await users.FindByIdAsync(userId, token) is null || await roles.CountExistingAsync(roleIds, token) != roleIds.Count)
+            {
+                return RbacResult<UserRolesDetails>.NotFound.Instance;
+            }
+
+            await userRoles.ReplaceAsync(userId, roleIds, token);
+            return new RbacResult<UserRolesDetails>.Ok(ToDetails(userId, roleIds));
+        }, ct);
+    }
+
     // the admin change flow: lock, apply, save, last-admin check, version + 1, commit; any rejection rolls back
     private async Task<RbacResult<T>> ChangeAsync<T>(
         Guid actorUserId,
         string operation,
         string entityType,
         Guid? entityId,
-        RbacConflict uniqueConflict,
+        RbacConflict? uniqueConflict,
         Func<T, Guid> idOf,
         Func<CancellationToken, Task<RbacResult<T>>> apply,
         CancellationToken ct)
@@ -294,9 +329,9 @@ public sealed class RbacAdminService(
                 {
                     await unitOfWork.SaveChangesAsync(ct);
                 }
-                catch (UniqueConstraintViolationException)
+                catch (UniqueConstraintViolationException) when (uniqueConflict is { } conflict)
                 {
-                    result = new RbacResult<T>.Conflict(uniqueConflict);
+                    result = new RbacResult<T>.Conflict(conflict);
                 }
             }
 
@@ -428,6 +463,9 @@ public sealed class RbacAdminService(
         new(grant.Id, grant.RoleId, grant.PermissionId, grant.AllActions,
             [.. grant.Actions.Select(action => actionNames[action.PermissionActionId]).Order(StringComparer.Ordinal)],
             grant.CreatedAt, grant.UpdatedAt);
+
+    private static UserRolesDetails ToDetails(Guid userId, IEnumerable<Guid> roleIds) =>
+        new(userId, [.. roleIds.OrderBy(id => id.ToString(), StringComparer.Ordinal)]);
 
     private static PermissionDetails ToDetails(Permission permission) =>
         new(permission.Id, permission.Name, permission.Description,
