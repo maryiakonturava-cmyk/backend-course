@@ -27,4 +27,17 @@ public interface IRbacAdminService
 
     // Conflict(InUse) while any grant uses the permission
     Task<RbacResult<Guid>> DeletePermissionAsync(Guid actorUserId, Guid permissionId, CancellationToken ct);
+
+    // ordered by CreatedAt, then Id
+    Task<IReadOnlyList<GrantDetails>> ListGrantsAsync(CancellationToken ct);
+
+    // null or empty actions = all actions; Conflict(GrantExists) when the role already has a grant on the permission
+    Task<RbacResult<GrantDetails>> CreateGrantAsync(Guid actorUserId, Guid roleId, Guid permissionId,
+        IReadOnlyList<string?>? actions, CancellationToken ct);
+
+    // replaces the role, permission and actions
+    Task<RbacResult<GrantDetails>> ReplaceGrantAsync(Guid actorUserId, Guid grantId, Guid roleId, Guid permissionId,
+        IReadOnlyList<string?>? actions, CancellationToken ct);
+
+    Task<RbacResult<Guid>> DeleteGrantAsync(Guid actorUserId, Guid grantId, CancellationToken ct);
 }

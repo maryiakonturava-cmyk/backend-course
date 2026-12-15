@@ -76,6 +76,35 @@ public sealed class RbacAdminController(IRbacAdminService service, RbacAudit aud
     public async Task<IActionResult> DeletePermission(Guid permissionId, CancellationToken ct) =>
         Map(await service.DeletePermissionAsync(Actor, permissionId, ct), _ => NoContent());
 
+    [HttpGet("grants")]
+    [ProducesResponseType(typeof(IReadOnlyList<GrantDetails>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListGrants(CancellationToken ct) => Ok(await service.ListGrantsAsync(ct));
+
+    [HttpPost("grants")]
+    [ProducesResponseType(typeof(GrantDetails), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CreateGrant(GrantRequest request, CancellationToken ct) =>
+        Map(await service.CreateGrantAsync(Actor, request.RoleId!.Value, request.PermissionId!.Value, request.Actions, ct),
+            grant => StatusCode(StatusCodes.Status201Created, grant));
+
+    [HttpPut("grants/{grantId}")]
+    [ProducesResponseType(typeof(GrantDetails), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ReplaceGrant(Guid grantId, GrantRequest request, CancellationToken ct) =>
+        Map(await service.ReplaceGrantAsync(Actor, grantId, request.RoleId!.Value, request.PermissionId!.Value, request.Actions, ct), Ok);
+
+    [HttpDelete("grants/{grantId}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeleteGrant(Guid grantId, CancellationToken ct) =>
+        Map(await service.DeleteGrantAsync(Actor, grantId, ct), _ => NoContent());
+
     // runs before the [ApiController] filter that turns an invalid model into a 400
     [NonAction]
     public void OnActionExecuting(ActionExecutingContext context)

@@ -652,6 +652,136 @@ paths:
           description: in_use.
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /admin/rbac/grants:
+    get:
+      tags: [Rbac]
+      operationId: listGrants
+      security:
+        - accessCookie: []
+      summary: List grants
+      description: Returns every grant, sorted by createdAt and then id.
+      responses:
+        '200':
+          description: All grants.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GrantDetails'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      tags: [Rbac]
+      operationId: createGrant
+      security:
+        - accessCookie: []
+      summary: Grant a permission to a role
+      description: >-
+        Omitted, null or empty actions grant every action of the permission, including actions added
+        later. Otherwise the listed actions must belong to the permission. A role has at most one grant
+        per permission.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantRequest'
+            example:
+              roleId: 2c4f09ad-610b-4c89-9c35-6df3ab02dbb9
+              permissionId: 8a1e6f02-3c5d-4b7a-9e21-0f4d6c8b2a13
+              actions: [read]
+      responses:
+        '201':
+          description: Grant created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GrantDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The role or the permission does not exist.
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: grant_exists or last_admin.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /admin/rbac/grants/{grantId}:
+    parameters:
+      - name: grantId
+        in: path
+        required: true
+        description: An invalid GUID returns 400.
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Rbac]
+      operationId: replaceGrant
+      security:
+        - accessCookie: []
+      summary: Replace a grant's role, permission and actions
+      description: Follows the create rules. A change that leaves no user with rbac@manage is rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantRequest'
+      responses:
+        '200':
+          description: Grant replaced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GrantDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The grant, the role or the permission does not exist.
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: grant_exists or last_admin.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    delete:
+      tags: [Rbac]
+      operationId: deleteGrant
+      security:
+        - accessCookie: []
+      summary: Delete a grant
+      description: A deletion that leaves no user with rbac@manage is rejected.
+      responses:
+        '204':
+          description: Grant deleted; no body.
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: last_admin.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
   securitySchemes:
     accessCookie:
@@ -1188,6 +1318,50 @@ components:
         actions:
           type: array
           description: Sorted by ordinal value.
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    GrantRequest:
+      type: object
+      required: [roleId, permissionId]
+      properties:
+        roleId:
+          type: string
+          format: uuid
+        permissionId:
+          type: string
+          format: uuid
+        actions:
+          type: [array, 'null']
+          description: >-
+            Omitted, null or empty means all actions. Each is trimmed and lowercased, must not repeat,
+            and must be one of the permission's actions.
+          items:
+            type: string
+    GrantDetails:
+      type: object
+      additionalProperties: false
+      required: [id, roleId, permissionId, allActions, actions, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        roleId:
+          type: string
+          format: uuid
+        permissionId:
+          type: string
+          format: uuid
+        allActions:
+          type: boolean
+        actions:
+          type: array
+          description: Empty when allActions is true; otherwise sorted by ordinal value.
           items:
             type: string
         createdAt:

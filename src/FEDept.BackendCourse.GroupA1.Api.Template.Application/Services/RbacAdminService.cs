@@ -11,11 +11,13 @@ public sealed class RbacAdminService(
     IRbacPolicyRepository policy,
     IRoleRepository roles,
     IPermissionRepository permissions,
+    IGrantRepository grants,
     RbacAudit audit,
     TimeProvider timeProvider) : IRbacAdminService
 {
     private const string RoleEntity = "role";
     private const string PermissionEntity = "permission";
+    private const string GrantEntity = "grant";
 
     public async Task<IReadOnlyList<RoleDetails>> ListRolesAsync(CancellationToken ct) =>
         [.. (await roles.ListAsync(ct)).Select(ToDetails)];
@@ -174,6 +176,101 @@ public sealed class RbacAdminService(
             return new RbacResult<Guid>.Ok(permissionId);
         }, ct);
 
+    public async Task<IReadOnlyList<GrantDetails>> ListGrantsAsync(CancellationToken ct)
+    {
+        var actionNames = (await permissions.ListAsync(ct))
+            .SelectMany(permission => permission.Actions)
+            .ToDictionary(action => action.Id, action => action.Name);
+        return [.. (await grants.ListAsync(ct)).Select(grant => ToDetails(grant, actionNames))];
+    }
+
+    public Task<RbacResult<GrantDetails>> CreateGrantAsync(Guid actorUserId, Guid roleId, Guid permissionId,
+        IReadOnlyList<string?>? actions, CancellationToken ct)
+    {
+        const string operation = "CreateGrant";
+        if (ValidateGrantActions<GrantDetails>(actions, out var actionNames) is { } invalid)
+        {
+            return Task.FromResult(Rejected(actorUserId, operation, GrantEntity, null, invalid));
+        }
+
+        return ChangeAsync<GrantDetails>(actorUserId, operation, GrantEntity, null, RbacConflict.GrantExists, grant => grant.Id, async token =>
+        {
+            if (await roles.FindAsync(roleId, token) is null || await permissions.FindAsync(permissionId, token) is not { } permission)
+            {
+                return RbacResult<GrantDetails>.NotFound.Instance;
+            }
+
+            if (ResolveActions(permission, actionNames) is not { } actionIds)
+            {
+                return ActionNotInPermission<GrantDetails>();
+            }
+
+            var now = timeProvider.GetUtcNow();
+            var grantId = Guid.NewGuid();
+            var grant = new Grant
+            {
+                Id = grantId,
+                RoleId = roleId,
+                PermissionId = permissionId,
+                AllActions = actionIds.Count == 0,
+                CreatedAt = now,
+                UpdatedAt = now,
+                Actions = [.. actionIds.Select(id => new GrantAction { GrantId = grantId, PermissionActionId = id })]
+            };
+            grants.Add(grant);
+            return new RbacResult<GrantDetails>.Ok(ToDetails(grant, ActionNames(permission)));
+        }, ct);
+    }
+
+    public Task<RbacResult<GrantDetails>> ReplaceGrantAsync(Guid actorUserId, Guid grantId, Guid roleId, Guid permissionId,
+        IReadOnlyList<string?>? actions, CancellationToken ct)
+    {
+        const string operation = "ReplaceGrant";
+        if (ValidateGrantActions<GrantDetails>(actions, out var actionNames) is { } invalid)
+        {
+            return Task.FromResult(Rejected(actorUserId, operation, GrantEntity, grantId, invalid));
+        }
+
+        return ChangeAsync<GrantDetails>(actorUserId, operation, GrantEntity, grantId, RbacConflict.GrantExists, grant => grant.Id, async token =>
+        {
+            if (await grants.FindAsync(grantId, token) is not { } grant
+                || await roles.FindAsync(roleId, token) is null
+                || await permissions.FindAsync(permissionId, token) is not { } permission)
+            {
+                return RbacResult<GrantDetails>.NotFound.Instance;
+            }
+
+            if (ResolveActions(permission, actionNames) is not { } actionIds)
+            {
+                return ActionNotInPermission<GrantDetails>();
+            }
+
+            grant.RoleId = roleId;
+            grant.PermissionId = permissionId;
+            grant.AllActions = actionIds.Count == 0;
+            grant.UpdatedAt = timeProvider.GetUtcNow();
+            // a diff, not clear-and-add: a new row with the key of a removed one would clash in the change tracker
+            grant.Actions.RemoveAll(action => !actionIds.Contains(action.PermissionActionId));
+            var kept = grant.Actions.Select(action => action.PermissionActionId).ToHashSet();
+            grant.Actions.AddRange(actionIds.Where(id => !kept.Contains(id))
+                .Select(id => new GrantAction { GrantId = grantId, PermissionActionId = id }));
+            return new RbacResult<GrantDetails>.Ok(ToDetails(grant, ActionNames(permission)));
+        }, ct);
+    }
+
+    public Task<RbacResult<Guid>> DeleteGrantAsync(Guid actorUserId, Guid grantId, CancellationToken ct) =>
+        ChangeAsync<Guid>(actorUserId, "DeleteGrant", GrantEntity, grantId, RbacConflict.GrantExists, id => id, async token =>
+        {
+            if (await grants.FindAsync(grantId, token) is not { } grant)
+            {
+                return RbacResult<Guid>.NotFound.Instance;
+            }
+
+            // its actions go with it (cascade); the last-admin check in ChangeAsync guards the admin grant
+            grants.Remove(grant);
+            return new RbacResult<Guid>.Ok(grantId);
+        }, ct);
+
     // the admin change flow: lock, apply, save, last-admin check, version + 1, commit; any rejection rolls back
     private async Task<RbacResult<T>> ChangeAsync<T>(
         Guid actorUserId,
@@ -281,6 +378,39 @@ public sealed class RbacAdminService(
         return null;
     }
 
+    // null or empty = all actions; otherwise valid names without repeats
+    private static RbacResult<T>.Invalid? ValidateGrantActions<T>(IReadOnlyList<string?>? actions, out HashSet<string> normalized)
+    {
+        normalized = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var action in actions ?? [])
+        {
+            if (!RbacNames.TryNormalize(action, out var name))
+            {
+                return new("actions", "Each action must start with a letter and use at most 64 lowercase letters, digits, '.', '_' or '-'.");
+            }
+
+            if (!normalized.Add(name))
+            {
+                return new("actions", "Actions must not repeat.");
+            }
+        }
+
+        return null;
+    }
+
+    // the ids of the named actions; null when one does not belong to the permission
+    private static HashSet<Guid>? ResolveActions(Permission permission, HashSet<string> actionNames)
+    {
+        var ids = permission.Actions.Where(action => actionNames.Contains(action.Name)).Select(action => action.Id).ToHashSet();
+        return ids.Count == actionNames.Count ? ids : null;
+    }
+
+    private static RbacResult<T>.Invalid ActionNotInPermission<T>() =>
+        new("actions", "Each action must be one of the permission's actions.");
+
+    private static Dictionary<Guid, string> ActionNames(Permission permission) =>
+        permission.Actions.ToDictionary(action => action.Id, action => action.Name);
+
     private static string ConflictCode(RbacConflict conflict) => conflict switch
     {
         RbacConflict.NameTaken => "name_taken",
@@ -293,6 +423,11 @@ public sealed class RbacAdminService(
 
     private static RoleDetails ToDetails(Role role) =>
         new(role.Id, role.Name, role.Description, role.CreatedAt, role.UpdatedAt);
+
+    private static GrantDetails ToDetails(Grant grant, IReadOnlyDictionary<Guid, string> actionNames) =>
+        new(grant.Id, grant.RoleId, grant.PermissionId, grant.AllActions,
+            [.. grant.Actions.Select(action => actionNames[action.PermissionActionId]).Order(StringComparer.Ordinal)],
+            grant.CreatedAt, grant.UpdatedAt);
 
     private static PermissionDetails ToDetails(Permission permission) =>
         new(permission.Id, permission.Name, permission.Description,
