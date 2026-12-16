@@ -63,6 +63,22 @@ internal static class AuthorizationTestKit
     public static string AccessCookie(this RegistrationTestFactory factory, Guid userId) =>
         $"access_token={factory.Services.GetRequiredService<ITokenService>().Issue(userId).AccessToken}";
 
+    public static Task<HttpResponseMessage> PostAsync(HttpClient client, string path, string? cookie, string? origin = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path);
+        if (cookie is not null)
+        {
+            request.Headers.Add("Cookie", cookie);
+        }
+
+        if (origin is not null)
+        {
+            request.Headers.Add("Origin", origin);
+        }
+
+        return client.SendAsync(request);
+    }
+
     public static async Task AssertErrorAsync(HttpResponseMessage response, HttpStatusCode status, string code)
     {
         Assert.Equal(status, response.StatusCode);

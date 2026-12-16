@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
+using FEDept.BackendCourse.GroupA1.Api.Template.Tests.Authorization;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -294,7 +295,7 @@ public sealed class SessionTests(RegistrationTestFactory factory) : IClassFixtur
 
         using var response = await GetProtectedAsync(client, $"access_token={token}");
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        await AuthorizationTestKit.AssertErrorAsync(response, HttpStatusCode.ServiceUnavailable, "authorization_unavailable");
     }
 
     [Fact]

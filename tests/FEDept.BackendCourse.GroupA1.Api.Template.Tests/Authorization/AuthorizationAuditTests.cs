@@ -65,6 +65,33 @@ public sealed class AuthorizationAuditTests(RegistrationTestFactory factory) : I
             $"PolicyVersion={version} Result=allowed");
     }
 
+    [Fact]
+    public async Task UsersUnavailable_LogsDependencyAndErrorTypeOnly()
+    {
+        var user = await CreateUserWithRolesAsync(factory.Services, RbacCatalog.UserRole);
+        using var app = factory.WithUsersDown(_logs);
+        using var client = AuthTestKit.CreateClient(app);
+
+        using var response = await SendAsync(client, HttpMethod.Get, $"/test/rbac/users/{user.Id}", factory.AccessCookie(user.Id));
+
+        await AssertErrorAsync(response, HttpStatusCode.ServiceUnavailable, "authorization_unavailable");
+        AssertLogged("EventName=DependencyUnavailable", "Category=users ErrorType=TimeoutException");
+        Assert.DoesNotContain(_logs.Messages, line => line.Contains("users down", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CsrfRejected_OnProtectedRoute_LogsUser()
+    {
+        var user = await CreateUserWithRolesAsync(factory.Services, RbacCatalog.UserRole);
+        using var app = factory.WithLogs(_logs);
+        using var client = AuthTestKit.CreateClient(app);
+
+        using var response = await PostAsync(client, $"/test/rbac/users/{user.Id}", factory.AccessCookie(user.Id), ForeignOrigin);
+
+        await AssertErrorAsync(response, HttpStatusCode.Forbidden, "csrf_rejected");
+        AssertLogged($"EventName=CsrfRejected UserId={user.Id}", "Category=csrf_rejected Reason=origin");
+    }
+
     // one line holds every part
     private void AssertLogged(params string[] parts) =>
         Assert.Contains(_logs.Messages, line => parts.All(part => line.Contains(part, StringComparison.Ordinal)));
