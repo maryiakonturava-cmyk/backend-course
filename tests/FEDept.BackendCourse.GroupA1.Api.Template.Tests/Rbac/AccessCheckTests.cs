@@ -48,7 +48,7 @@ public sealed class AccessCheckTests : IClassFixture<RegistrationTestFactory>, I
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal(
-            """{"code":"forbidden","message":"You do not have permission to perform this operation."}""",
+            """{"code":"permission_denied","message":"You do not have permission to perform this operation."}""",
             await response.Content.ReadAsStringAsync());
         Assert.Equal(0, RbacProtectedTestController.CallsFor(user.Id));
     }

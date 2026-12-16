@@ -9,22 +9,34 @@ public sealed class RbacAuthorizer(IRbacPolicyRepository policy, IUserRoleReposi
 {
     public async Task<AccessDecision> AuthorizeAsync(Guid userId, string permission, string action, CancellationToken ct)
     {
+        // fail closed: a policy that cannot be read never allows
+        long version;
         try
         {
-            var snapshot = await GetSnapshotAsync(ct);
+            version = await policy.GetVersionAsync(ct);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return new AccessDecision.Unavailable("rbac_version", null);
+        }
+
+        try
+        {
+            var snapshot = await cache.GetAsync(version, policy.LoadSnapshotAsync, ct);
             if (snapshot is null)
             {
-                return AccessDecision.Unavailable;
+                return new AccessDecision.Unavailable("rbac_snapshot", version);
             }
 
             // read live on every check, so role changes apply at once (DP-1)
             var roleIds = await userRoles.GetRoleIdsAsync(userId, ct);
-            return snapshot.Allows(roleIds, permission, action) ? AccessDecision.Allowed : AccessDecision.Denied;
+            return snapshot.Allows(roleIds, permission, action)
+                ? new AccessDecision.Allowed(snapshot.Version)
+                : new AccessDecision.Denied(snapshot.Version);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            // fail closed: a policy that cannot be read never allows
-            return AccessDecision.Unavailable;
+            return new AccessDecision.Unavailable("rbac_snapshot", version);
         }
     }
 
@@ -32,17 +44,12 @@ public sealed class RbacAuthorizer(IRbacPolicyRepository policy, IUserRoleReposi
     {
         try
         {
-            return await GetSnapshotAsync(ct) is not null;
+            var version = await policy.GetVersionAsync(ct);
+            return await cache.GetAsync(version, policy.LoadSnapshotAsync, ct) is not null;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return false;
         }
-    }
-
-    private async Task<RbacPolicySnapshot?> GetSnapshotAsync(CancellationToken ct)
-    {
-        var version = await policy.GetVersionAsync(ct);
-        return await cache.GetAsync(version, policy.LoadSnapshotAsync, ct);
     }
 }

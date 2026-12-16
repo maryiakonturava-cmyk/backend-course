@@ -12,7 +12,8 @@ public static class ErrorResponses
     public static readonly ErrorResponse AttemptsExhausted = new("too_many_requests", "Too many incorrect codes. Sign in again.");
     public static readonly ErrorResponse CsrfRejected = new("csrf_rejected", "The request origin is not allowed.");
     public static readonly ErrorResponse HttpsRequired = new("https_required", "Use HTTPS.");
-    public static readonly ErrorResponse Forbidden = new("forbidden", "You do not have permission to perform this operation.");
+    public static readonly ErrorResponse PermissionDenied = new("permission_denied", "You do not have permission to perform this operation.");
+    public static readonly ErrorResponse AuthorizationUnavailable = new("authorization_unavailable", "Access cannot be checked right now. Try again later.");
     public static readonly ErrorResponse NotFound = new("not_found", "The requested item was not found.");
     public static readonly ErrorResponse NameTaken = new("name_taken", "The name is already taken.");
     public static readonly ErrorResponse GrantExists = new("grant_exists", "The role already has a grant for this permission.");

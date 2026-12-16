@@ -192,8 +192,8 @@ public sealed class RoleAdminTests(RegistrationTestFactory factory) : IClassFixt
         using var list = await SendAsync(client, HttpMethod.Get, Roles, cookie);
         using var replace = await SendAsync(client, HttpMethod.Put, $"{Roles}/{Guid.NewGuid()}", cookie, new { name = UniqueName("role") });
 
-        await AssertErrorAsync(list, HttpStatusCode.Forbidden, "forbidden");
-        await AssertErrorAsync(replace, HttpStatusCode.Forbidden, "forbidden");
+        await AssertErrorAsync(list, HttpStatusCode.Forbidden, "permission_denied");
+        await AssertErrorAsync(replace, HttpStatusCode.Forbidden, "permission_denied");
     }
 
     [Fact]

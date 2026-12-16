@@ -43,7 +43,7 @@ public sealed class RbacStartupServiceTests
         public bool Warmed { get; private set; }
 
         public Task<AccessDecision> AuthorizeAsync(Guid userId, string permission, string action, CancellationToken ct) =>
-            Task.FromResult(AccessDecision.Denied);
+            Task.FromResult<AccessDecision>(new AccessDecision.Denied(0));
 
         public Task<bool> IsPolicyAvailableAsync(CancellationToken ct)
         {

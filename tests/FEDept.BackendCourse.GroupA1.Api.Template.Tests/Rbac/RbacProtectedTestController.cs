@@ -16,14 +16,20 @@ public sealed class RbacProtectedTestController(IUserRepository users) : Control
 
     [HttpGet("users/{userId}")]
     [RequirePermission("users", "read")]
-    public async Task<IActionResult> GetUser(Guid userId, CancellationToken ct)
-    {
-        Calls.AddOrUpdate(userId, 1, (_, count) => count + 1);
-        return await users.FindByIdAsync(userId, ct) is null ? NotFound() : Ok();
-    }
+    public Task<IActionResult> GetUser(Guid userId, CancellationToken ct) => FindAsync(userId, ct);
+
+    [HttpPost("users/{userId}")]
+    [RequirePermission("users", "update")]
+    public Task<IActionResult> UpdateUser(Guid userId, CancellationToken ct) => FindAsync(userId, ct);
 
     // mixed case on purpose: the requirement must normalize it
     [HttpGet("users")]
     [RequirePermission("USERS", "List")]
     public IActionResult ListUsers() => Ok();
+
+    private async Task<IActionResult> FindAsync(Guid userId, CancellationToken ct)
+    {
+        Calls.AddOrUpdate(userId, 1, (_, count) => count + 1);
+        return await users.FindByIdAsync(userId, ct) is null ? NotFound() : Ok();
+    }
 }

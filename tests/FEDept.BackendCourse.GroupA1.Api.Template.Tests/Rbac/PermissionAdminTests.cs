@@ -135,9 +135,9 @@ public sealed class PermissionAdminTests(RegistrationTestFactory factory) : ICla
         Assert.Equal(readIdBefore, await ActionIdAsync(permission.Id, "read"));
         using var scope = factory.Services.CreateScope();
         var authorizer = scope.ServiceProvider.GetRequiredService<IRbacAuthorizer>();
-        Assert.Equal(AccessDecision.Allowed,
+        Assert.IsType<AccessDecision.Allowed>(
             await authorizer.AuthorizeAsync(allActionsHolder.Id, permission.Name, "export", CancellationToken.None));
-        Assert.Equal(AccessDecision.Denied,
+        Assert.IsType<AccessDecision.Denied>(
             await authorizer.AuthorizeAsync(explicitHolder.Id, permission.Name, "export", CancellationToken.None));
     }
 

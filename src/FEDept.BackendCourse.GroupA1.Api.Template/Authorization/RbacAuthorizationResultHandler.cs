@@ -21,7 +21,7 @@ public sealed class RbacAuthorizationResultHandler : IAuthorizationMiddlewareRes
         var unavailable = authorizeResult.AuthorizationFailure?.FailureReasons
             .Any(reason => reason.Message == PermissionAuthorizationHandler.UnavailableReason) == true;
         context.Response.StatusCode = unavailable ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status403Forbidden;
-        await context.Response.WriteAsJsonAsync(unavailable ? ErrorResponses.ServiceUnavailable : ErrorResponses.Forbidden,
+        await context.Response.WriteAsJsonAsync(unavailable ? ErrorResponses.AuthorizationUnavailable : ErrorResponses.PermissionDenied,
             context.RequestAborted);
     }
 }

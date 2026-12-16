@@ -11,10 +11,16 @@ public sealed class RbacAudit(ILogger<RbacAudit> logger)
             "RBAC audit EventName={EventName} ActorUserId={ActorUserId} Operation={Operation} EntityType={EntityType} EntityId={EntityId} PolicyVersion={PolicyVersion} Result={Result} Category={Category}",
             "AdminOperation", actorUserId, operation, entityType, entityId, policyVersion, result, category);
 
-    public void AccessRejected(Guid actorUserId, string permission, string action, string? operation, string result) =>
+    public void AccessRejected(Guid actorUserId, string? permission, string? action, string? operation, long? policyVersion,
+        string result, string category) =>
         logger.LogInformation(
-            "RBAC audit EventName={EventName} ActorUserId={ActorUserId} Permission={Permission} Action={Action} Operation={Operation} Result={Result}",
-            "AccessRejected", actorUserId, permission, action, operation, result);
+            "RBAC audit EventName={EventName} ActorUserId={ActorUserId} Permission={Permission} Action={Action} Operation={Operation} PolicyVersion={PolicyVersion} Result={Result} Category={Category}",
+            "AccessRejected", actorUserId, permission, action, operation, policyVersion, result, category);
+
+    public void AccessAllowed(Guid actorUserId, string permission, string action, string? operation, long policyVersion) =>
+        logger.LogInformation(
+            "RBAC audit EventName={EventName} ActorUserId={ActorUserId} Permission={Permission} Action={Action} Operation={Operation} PolicyVersion={PolicyVersion} Result={Result}",
+            "AccessAllowed", actorUserId, permission, action, operation, policyVersion, "allowed");
 
     public void PolicyVersionChanged(Guid? actorUserId, long version) =>
         logger.LogInformation("RBAC audit EventName={EventName} ActorUserId={ActorUserId} Version={Version}",

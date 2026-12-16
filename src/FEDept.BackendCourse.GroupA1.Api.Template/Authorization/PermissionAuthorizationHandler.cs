@@ -23,14 +23,28 @@ public sealed class PermissionAuthorizationHandler(IRbacAuthorizer authorizer, R
         var http = context.Resource as HttpContext;
         var decision = await authorizer.AuthorizeAsync(userId, requirement.Permission, requirement.Action,
             http?.RequestAborted ?? CancellationToken.None);
-        if (decision == AccessDecision.Allowed)
+        var operation = http?.GetEndpoint()?.DisplayName;
+        switch (decision)
         {
-            context.Succeed(requirement);
-            return;
-        }
+            case AccessDecision.Allowed allowed:
+                // reads would flood the log, so only critical operations are recorded
+                if (http is not null && RouteAccess.IsStateChanging(http.Request))
+                {
+                    audit.AccessAllowed(userId, requirement.Permission, requirement.Action, operation, allowed.PolicyVersion);
+                }
 
-        var reason = decision == AccessDecision.Unavailable ? UnavailableReason : DeniedReason;
-        audit.AccessRejected(userId, requirement.Permission, requirement.Action, http?.GetEndpoint()?.DisplayName, reason);
-        context.Fail(new AuthorizationFailureReason(this, reason));
+                context.Succeed(requirement);
+                break;
+            case AccessDecision.Denied denied:
+                audit.AccessRejected(userId, requirement.Permission, requirement.Action, operation, denied.PolicyVersion,
+                    DeniedReason, "permission_denied");
+                context.Fail(new AuthorizationFailureReason(this, DeniedReason));
+                break;
+            case AccessDecision.Unavailable unavailable:
+                audit.AccessRejected(userId, requirement.Permission, requirement.Action, operation, unavailable.PolicyVersion,
+                    UnavailableReason, unavailable.Dependency);
+                context.Fail(new AuthorizationFailureReason(this, UnavailableReason));
+                break;
+        }
     }
 }
