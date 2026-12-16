@@ -36,6 +36,17 @@ public sealed class RouteDeclarationTests(RegistrationTestFactory factory) : ICl
     }
 
     [Fact]
+    public async Task InvalidRoute_Guest_Returns503Not401()
+    {
+        using var app = WithUndeclaredRoutes();
+        using var client = AuthTestKit.CreateClient(app);
+
+        using var response = await client.GetAsync("/test/undeclared/authorize-only");
+
+        await AssertErrorAsync(response, HttpStatusCode.ServiceUnavailable, "authorization_unavailable");
+    }
+
+    [Fact]
     public async Task InvalidRoute_FailsHealth_IsLoggedAtStartup_OtherRoutesWork()
     {
         var admin = await EnsureAdminAsync(factory.Services);

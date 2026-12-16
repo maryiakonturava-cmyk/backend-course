@@ -23,6 +23,8 @@ public sealed class RouteAccessTests
         { "bare authorize", [new AuthorizeAttribute()] },
         { "public and bare authorize", [new AllowAnonymousAttribute(), new AuthorizeAttribute()] },
         { "public and permission", [new AllowAnonymousAttribute(), new RequirePermissionAttribute("users", "read")] },
+        { "permission and roles", [new RequirePermissionAttribute("users", "read"), new AuthorizeAttribute { Roles = "admin" }] },
+        { "permission and named policy", [new RequirePermissionAttribute("users", "read"), new AuthorizeAttribute("admins")] },
         { "two permissions", [new RequirePermissionAttribute("users", "read"), new RequirePermissionAttribute("users", "update")] },
         { "permission with a space", [new RequirePermissionAttribute(" users", "read")] },
         { "empty action", [new RequirePermissionAttribute("users", "")] },

@@ -27,6 +27,12 @@ public static class RouteAccess
             return isPublic ? null : "no access declaration";
         }
 
+        // it would refuse the request after the permission was already logged as allowed
+        if (endpoint.Metadata.OfType<IAuthorizeData>().Any(data => data.Roles is not null || data.Policy is not null))
+        {
+            return "roles or a named policy beside the declaration";
+        }
+
         if (permissions.Count > 1 || receipts.Count > 1)
         {
             return "more than one permission or receipt";

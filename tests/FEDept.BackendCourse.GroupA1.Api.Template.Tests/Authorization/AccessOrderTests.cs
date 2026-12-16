@@ -111,6 +111,19 @@ public sealed class AccessOrderTests(RegistrationTestFactory factory) : IClassFi
     }
 
     [Fact]
+    public async Task ForeignOriginLogin_UsesNoRateLimitPermit()
+    {
+        using var app = factory.WithSettings(new Dictionary<string, string?> { ["Login:LoginPermitPerMinute"] = "1" });
+        using var client = AuthTestKit.CreateClient(app);
+
+        using var foreign = await PostAsync(client, "/auth/login", null, ForeignOrigin);
+        using var own = await PostAsync(client, "/auth/login", null);
+
+        await AssertErrorAsync(foreign, HttpStatusCode.Forbidden, "csrf_rejected");
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, own.StatusCode);
+    }
+
+    [Fact]
     public async Task PublicPost_DamagedCookie_ForeignOrigin_ReturnsCsrfRejected()
     {
         using var client = AuthTestKit.CreateClient(factory);
