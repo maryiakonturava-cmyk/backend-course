@@ -1,5 +1,4 @@
 using FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Routing;
@@ -11,7 +10,7 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Rbac;
 public sealed class EndpointAccessConventionTests(RegistrationTestFactory factory) : IClassFixture<RegistrationTestFactory>
 {
     [Fact]
-    public void EveryEndpoint_IsPublicOrRequiresPermission()
+    public void EveryEndpoint_HasValidDeclaration()
     {
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .Where(endpoint => endpoint.Metadata.GetMetadata<ControllerActionDescriptor>()?.ControllerTypeInfo.Assembly
@@ -19,14 +18,10 @@ public sealed class EndpointAccessConventionTests(RegistrationTestFactory factor
             .ToList();
 
         Assert.NotEmpty(endpoints);
-        var undeclared = endpoints
-            .Where(endpoint => endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null
-                && !endpoint.Metadata.OfType<IAuthorizationRequirementData>()
-                    .SelectMany(data => data.GetRequirements())
-                    .OfType<PermissionRequirement>()
-                    .Any())
+        var invalid = endpoints
+            .Where(endpoint => RouteAccess.FindError(endpoint) is not null)
             .Select(endpoint => endpoint.DisplayName)
             .ToList();
-        Assert.Empty(undeclared);
+        Assert.Empty(invalid);
     }
 }

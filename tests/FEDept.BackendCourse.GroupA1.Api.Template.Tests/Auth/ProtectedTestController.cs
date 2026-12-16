@@ -1,10 +1,10 @@
-using Microsoft.AspNetCore.Authorization;
+using FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Auth;
 
 [ApiController]
-[Authorize]
+[RequirePermission("users", "read")]
 [Route("test/protected")]
 public sealed class ProtectedTestController : ControllerBase
 {

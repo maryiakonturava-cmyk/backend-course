@@ -66,6 +66,9 @@ public static class DependencyInjection
         // replaces the default handler to write the 403 and 503 bodies
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, RbacAuthorizationResultHandler>();
         services.AddHostedService<RbacStartupService>();
+        // one instance serves both the startup log and the health check
+        services.AddSingleton<RouteDeclarationCheck>();
+        services.AddHostedService(provider => provider.GetRequiredService<RouteDeclarationCheck>());
         services.AddCors();
         services.AddOptions<CorsOptions>().Configure<IOptions<FrontendOptions>>((cors, frontend) =>
         {
@@ -86,7 +89,8 @@ public static class DependencyInjection
         services.AddOpenApi();
         services.AddHealthChecks()
             .AddDbContextCheck<AppDbContext>()
-            .AddCheck<RbacPolicyHealthCheck>("rbac");
+            .AddCheck<RbacPolicyHealthCheck>("rbac")
+            .AddCheck<RouteDeclarationCheck>("routes");
 
         return services;
     }

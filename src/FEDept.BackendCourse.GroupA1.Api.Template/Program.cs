@@ -3,6 +3,7 @@ using FEDept.BackendCourse.GroupA1.Api.Template;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
+using FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -57,6 +58,7 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors();
+app.UseMiddleware<RouteDeclarationMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<CsrfMiddleware>();
 app.UseRateLimiter();
