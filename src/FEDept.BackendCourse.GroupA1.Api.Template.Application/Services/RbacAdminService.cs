@@ -179,13 +179,7 @@ public sealed class RbacAdminService(
             return new RbacResult<Guid>.Ok(permissionId);
         }, ct);
 
-    public async Task<IReadOnlyList<GrantDetails>> ListGrantsAsync(CancellationToken ct)
-    {
-        var actionNames = (await permissions.ListAsync(ct))
-            .SelectMany(permission => permission.Actions)
-            .ToDictionary(action => action.Id, action => action.Name);
-        return [.. (await grants.ListAsync(ct)).Select(grant => ToDetails(grant, actionNames))];
-    }
+    public Task<IReadOnlyList<GrantDetails>> ListGrantsAsync(CancellationToken ct) => grants.ListAsync(ct);
 
     public Task<RbacResult<GrantDetails>> CreateGrantAsync(Guid actorUserId, Guid roleId, Guid permissionId,
         IReadOnlyList<string?>? actions, CancellationToken ct)
@@ -391,26 +385,10 @@ public sealed class RbacAdminService(
     // 1-64 actions, each a valid name, no repeats after normalization
     private static RbacResult<T>.Invalid? ValidateActions<T>(IReadOnlyList<string?> actions, out HashSet<string> normalized)
     {
-        normalized = new HashSet<string>(StringComparer.Ordinal);
-        if (actions.Count is 0 or > RbacNames.MaxActions)
-        {
-            return new("actions", $"Give between 1 and {RbacNames.MaxActions} actions.");
-        }
-
-        foreach (var action in actions)
-        {
-            if (!RbacNames.TryNormalize(action, out var name))
-            {
-                return new("actions", "Each action must start with a letter and use at most 64 lowercase letters, digits, '.', '_' or '-'.");
-            }
-
-            if (!normalized.Add(name))
-            {
-                return new("actions", "Actions must not repeat.");
-            }
-        }
-
-        return null;
+        var invalid = ValidateGrantActions<T>(actions, out normalized);
+        return actions.Count is 0 or > RbacNames.MaxActions
+            ? new("actions", $"Give between 1 and {RbacNames.MaxActions} actions.")
+            : invalid;
     }
 
     // null or empty = all actions; otherwise valid names without repeats

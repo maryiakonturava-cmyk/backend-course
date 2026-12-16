@@ -153,6 +153,36 @@ public sealed class UserRoleAdminTests : IClassFixture<RegistrationTestFactory>,
         Assert.Contains((await RoleIdAsync(RbacCatalog.AdminRole)).ToString(), linksBefore);
     }
 
+    [Fact]
+    public async Task Replace_TwoAdminsRemovingEachOtherAtOnce_SecondGets409LastAdmin()
+    {
+        var (adminId, _) = await AdminAsync();
+        var second = await CreateUserWithRolesAsync(_app.Services, RbacCatalog.AdminRole);
+        var secondCookie = await AccessCookieAsync(_client, second.Email);
+        Task<HttpResponseMessage> replace;
+        using (var scope = _app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            // the first admin's change, still open: lock, remove the second admin's role, version + 1
+            await db.Database.ExecuteSqlRawAsync("""SELECT 1 FROM "RbacPolicyStates" WHERE "Id" = 1 FOR UPDATE""");
+            await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM "UserRoles" WHERE "UserId" = {second.Id}""");
+            await db.Database.ExecuteSqlRawAsync("""UPDATE "RbacPolicyStates" SET "Version" = "Version" + 1 WHERE "Id" = 1""");
+
+            // the second admin, still allowed until that commit, removes the first one
+            replace = SendAsync(_client, HttpMethod.Put, Path(adminId), secondCookie, new { roleIds = Array.Empty<Guid>() });
+
+            Assert.NotSame(replace, await Task.WhenAny(replace, Task.Delay(TimeSpan.FromMilliseconds(500))));
+            await transaction.CommitAsync();
+        }
+
+        using var response = await replace;
+
+        // without the lock taken first, both checks would see the other admin and nobody would be left
+        await AssertErrorAsync(response, HttpStatusCode.Conflict, "last_admin");
+        Assert.Contains(await RoleIdAsync(RbacCatalog.AdminRole), (await StoredRoleIdsAsync(adminId)).Select(Guid.Parse));
+    }
+
     private static string Path(Guid userId) => $"/admin/rbac/users/{userId}/roles";
 
     private async Task<(Guid Id, string Cookie)> AdminAsync()

@@ -1,11 +1,12 @@
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
 
 public interface IGrantRepository
 {
-    // no tracking, with Actions, ordered by CreatedAt, Id
-    Task<IReadOnlyList<Grant>> ListAsync(CancellationToken ct);
+    // ordered by CreatedAt, Id; action names sorted ordinal
+    Task<IReadOnlyList<GrantDetails>> ListAsync(CancellationToken ct);
 
     // tracked, with Actions
     Task<Grant?> FindAsync(Guid id, CancellationToken ct);

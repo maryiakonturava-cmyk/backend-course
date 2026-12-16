@@ -11,7 +11,6 @@ public sealed class UserRoleRepository(AppDbContext db) : IUserRoleRepository
         await db.UserRoles.AsNoTracking()
             .Where(link => link.UserId == userId)
             .Select(link => link.RoleId)
-            .OrderBy(roleId => roleId)
             .ToListAsync(ct);
 
     public async Task ReplaceAsync(Guid userId, IReadOnlyCollection<Guid> roleIds, CancellationToken ct)
