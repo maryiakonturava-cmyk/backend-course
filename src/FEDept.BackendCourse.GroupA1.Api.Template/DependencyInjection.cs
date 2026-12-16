@@ -63,6 +63,7 @@ public static class DependencyInjection
         services.AddAuthorization();
         // scoped: it reads the policy through the scoped IRbacAuthorizer
         services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+        services.AddSingleton<IAuthorizationHandler, ReceiptAuthorizationHandler>();
         // replaces the default handler to write the 403 and 503 bodies
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, RbacAuthorizationResultHandler>();
         services.AddHostedService<RbacStartupService>();

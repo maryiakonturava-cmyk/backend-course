@@ -12,7 +12,9 @@ public sealed class RouteAccessTests
         { "public", [new AllowAnonymousAttribute()] },
         { "permission", [new RequirePermissionAttribute("users", "read")] },
         { "permission in mixed case", [new RequirePermissionAttribute("USERS", "Read")] },
-        { "permission unknown to the policy", [new RequirePermissionAttribute("unknown.thing", "read")] }
+        { "permission unknown to the policy", [new RequirePermissionAttribute("unknown.thing", "read")] },
+        { "receipt", [new AcceptReceiptAttribute("Test-Receipt")] },
+        { "receipt and permission", [new AcceptReceiptAttribute("Test-Receipt"), new RequirePermissionAttribute("users", "delete")] }
     };
 
     public static TheoryData<string, object[]> Invalid => new()
@@ -22,7 +24,10 @@ public sealed class RouteAccessTests
         { "public and permission", [new AllowAnonymousAttribute(), new RequirePermissionAttribute("users", "read")] },
         { "two permissions", [new RequirePermissionAttribute("users", "read"), new RequirePermissionAttribute("users", "update")] },
         { "permission with a space", [new RequirePermissionAttribute(" users", "read")] },
-        { "empty action", [new RequirePermissionAttribute("users", "")] }
+        { "empty action", [new RequirePermissionAttribute("users", "")] },
+        { "receipt without a header", [new AcceptReceiptAttribute("")] },
+        { "two receipts", [new AcceptReceiptAttribute("Test-Receipt"), new AcceptReceiptAttribute("Other-Receipt")] },
+        { "public and receipt", [new AllowAnonymousAttribute(), new AcceptReceiptAttribute("Test-Receipt")] }
     };
 
     [Theory]

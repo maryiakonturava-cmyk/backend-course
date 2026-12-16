@@ -14,8 +14,9 @@ public static class RouteAccess
             .SelectMany(data => data.GetRequirements())
             .OfType<PermissionRequirement>()
             .ToList();
+        var receipts = endpoint.Metadata.OfType<AcceptReceiptAttribute>().ToList();
 
-        if (permissions.Count == 0)
+        if (permissions.Count == 0 && receipts.Count == 0)
         {
             return isPublic ? null : "no access declaration";
         }
@@ -26,13 +27,25 @@ public static class RouteAccess
             return "public and protected at the same time";
         }
 
-        if (permissions.Count > 1)
+        if (permissions.Count > 1 || receipts.Count > 1)
         {
-            return "more than one permission";
+            return "more than one permission or receipt";
         }
 
-        return IsName(permissions[0].Permission) && IsName(permissions[0].Action) ? null : "invalid permission or action name";
+        if (receipts.Any(receipt => string.IsNullOrWhiteSpace(receipt.HeaderName)))
+        {
+            return "empty receipt header name";
+        }
+
+        return permissions.All(permission => IsName(permission.Permission) && IsName(permission.Action))
+            ? null
+            : "invalid permission or action name";
     }
+
+    // true when the endpoint declares a receipt and the request carries that header
+    public static bool HasReceipt(HttpContext context) =>
+        context.GetEndpoint()?.Metadata.GetMetadata<AcceptReceiptAttribute>() is { } receipt
+        && context.Request.Headers[receipt.HeaderName].Any(value => !string.IsNullOrWhiteSpace(value));
 
     // true when the request must prove a session
     public static bool RequiresSession(HttpContext context)
@@ -41,7 +54,8 @@ public static class RouteAccess
         return context.GetEndpoint() is { } endpoint
             && (endpoint.Metadata.GetMetadata<IAuthorizeData>() is not null
                 || endpoint.Metadata.GetMetadata<AuthorizationPolicy>() is not null)
-            && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null;
+            && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is null
+            && !HasReceipt(context);
     }
 
     public static bool IsStateChanging(HttpRequest request) =>
