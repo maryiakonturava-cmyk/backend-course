@@ -161,7 +161,7 @@ That user gets `admin`, and every active user gets `user`. Later starts skip boo
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Returns `200 Healthy` when PostgreSQL is reachable and the RBAC policy loads, `503 Unhealthy` otherwise. |
+| `GET` | `/health` | Returns `200 Healthy` when PostgreSQL is reachable, the RBAC policy loads and every route has a valid access declaration, `503 Unhealthy` otherwise. |
 | `POST` | `/auth/register` | Register an account; may send an email confirmation. |
 | `POST` | `/auth/register/confirm` | Confirm registration with an OTP or magic-link token. |
 | `POST` | `/auth/register/resend` | Send a new registration code or link. |

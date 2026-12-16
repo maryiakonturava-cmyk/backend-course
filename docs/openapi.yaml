@@ -27,18 +27,20 @@ paths:
       tags: [Health]
       operationId: getHealth
       security: []
-      summary: Check API, database and RBAC policy health
-      description: Runs an EF Core connection check against PostgreSQL and checks that the RBAC policy loads.
+      summary: Check API, database, RBAC policy and route declarations
+      description: >-
+        Runs an EF Core connection check against PostgreSQL, checks that the RBAC policy loads and that every route
+        has a valid access declaration.
       responses:
         '200':
-          description: API is running, the database is reachable and the RBAC policy is loaded.
+          description: API is running, the database is reachable, the RBAC policy is loaded and every route declares its access.
           content:
             text/plain:
               schema:
                 type: string
                 const: Healthy
         '503':
-          description: The database is unreachable, or the RBAC policy cannot be loaded.
+          description: The database is unreachable, the RBAC policy cannot be loaded, or a route has no valid access declaration.
           content:
             text/plain:
               schema:
@@ -424,7 +426,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
     post:
       tags: [Rbac]
       operationId: createRole
@@ -460,7 +462,7 @@ paths:
           $ref: '#/components/responses/RbacConflict'
           description: name_taken.
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
   /admin/rbac/roles/{roleId}:
     parameters:
       - name: roleId
@@ -502,7 +504,7 @@ paths:
           $ref: '#/components/responses/RbacConflict'
           description: name_taken.
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
     delete:
       tags: [Rbac]
       operationId: deleteRole
@@ -525,7 +527,7 @@ paths:
           $ref: '#/components/responses/RbacConflict'
           description: in_use.
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
   /admin/rbac/permissions:
     get:
       tags: [Rbac]
@@ -548,7 +550,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
     post:
       tags: [Rbac]
       operationId: createPermission
@@ -583,7 +585,7 @@ paths:
           $ref: '#/components/responses/RbacConflict'
           description: name_taken.
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
   /admin/rbac/permissions/{permissionId}:
     parameters:
       - name: permissionId
@@ -628,7 +630,7 @@ paths:
           $ref: '#/components/responses/RbacConflict'
           description: action_in_use, name_taken or last_admin.
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
     delete:
       tags: [Rbac]
       operationId: deletePermission
@@ -651,7 +653,7 @@ paths:
           $ref: '#/components/responses/RbacConflict'
           description: in_use.
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
   /admin/rbac/grants:
     get:
       tags: [Rbac]
@@ -674,7 +676,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
     post:
       tags: [Rbac]
       operationId: createGrant
@@ -715,7 +717,7 @@ paths:
           $ref: '#/components/responses/RbacConflict'
           description: grant_exists or last_admin.
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
   /admin/rbac/grants/{grantId}:
     parameters:
       - name: grantId
@@ -758,7 +760,7 @@ paths:
           $ref: '#/components/responses/RbacConflict'
           description: grant_exists or last_admin.
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
     delete:
       tags: [Rbac]
       operationId: deleteGrant
@@ -781,7 +783,7 @@ paths:
           $ref: '#/components/responses/RbacConflict'
           description: last_admin.
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
   /admin/rbac/users/{userId}/roles:
     parameters:
       - name: userId
@@ -814,7 +816,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
     put:
       tags: [Rbac]
       operationId: replaceUserRoles
@@ -852,7 +854,7 @@ paths:
           $ref: '#/components/responses/RbacConflict'
           description: last_admin.
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/AuthorizationUnavailable'
 components:
   securitySchemes:
     accessCookie:
@@ -1031,16 +1033,16 @@ components:
             message: The service is temporarily unavailable. Try again later.
     Forbidden:
       description: >-
-        The user lacks the required permission (forbidden), or a cross-origin write failed the CSRF
+        The user lacks the required permission (permission_denied), or a cross-origin write failed the CSRF
         check (csrf_rejected).
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
           examples:
-            forbidden:
+            permissionDenied:
               value:
-                code: forbidden
+                code: permission_denied
                 message: You do not have permission to perform this operation.
             csrfRejected:
               value:
@@ -1097,8 +1099,25 @@ components:
             errors:
               name:
                 - The name must start with a letter and use at most 64 lowercase letters, digits, '.', '_' or '-'.
+    AuthorizationUnavailable:
+      description: >-
+        The user status or the RBAC policy cannot be read, so access is closed (authorization_unavailable), or the
+        database failed inside the operation (service_unavailable).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            authorizationUnavailable:
+              value:
+                code: authorization_unavailable
+                message: Access cannot be checked right now. Try again later.
+            serviceUnavailable:
+              value:
+                code: service_unavailable
+                message: The service is temporarily unavailable. Try again later.
     ServiceUnavailable:
-      description: Database, RBAC policy, token signing or SMTP unavailable.
+      description: Database, token signing or SMTP unavailable.
       content:
         application/json:
           schema:
@@ -1321,7 +1340,7 @@ components:
         code:
           type: string
           enum: [invalid_credentials, invalid_session, invalid_challenge, too_many_requests, csrf_rejected, https_required, service_unavailable,
-            forbidden, not_found, name_taken, grant_exists, in_use, action_in_use, last_admin]
+            permission_denied, authorization_unavailable, not_found, name_taken, grant_exists, in_use, action_in_use, last_admin]
         message:
           type: string
     RoleRequest:

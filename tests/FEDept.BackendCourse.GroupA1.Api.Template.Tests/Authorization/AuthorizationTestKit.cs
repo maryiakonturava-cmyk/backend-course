@@ -45,6 +45,14 @@ internal static class AuthorizationTestKit
                 new FailingPolicyRepository(new RbacPolicyRepository(provider.GetRequiredService<AppDbContext>()), failVersion));
         });
 
+    // reading the user's roles fails
+    public static WebApplicationFactory<Program> WithUserRolesDown(this RegistrationTestFactory factory, CapturingLoggerProvider logs) =>
+        factory.WithTestServices(logs, services =>
+        {
+            services.RemoveAll<IUserRoleRepository>();
+            services.AddScoped<IUserRoleRepository, UnavailableUserRoleRepository>();
+        });
+
     public static WebApplicationFactory<Program> WithTestServices(this RegistrationTestFactory factory, CapturingLoggerProvider? logs,
         Action<IServiceCollection> configure) =>
         factory.WithWebHostBuilder(builder =>
@@ -106,6 +114,21 @@ internal sealed class UnavailableUserRepository : IUserRepository
     public Task<bool> TryActivateAsync(Guid id, DateTimeOffset now, CancellationToken ct) => throw Down;
 
     public void Add(User user) => throw Down;
+}
+
+internal sealed class UnavailableUserRoleRepository : IUserRoleRepository
+{
+    private static TimeoutException Down => new("user roles down");
+
+    public Task<IReadOnlyList<Guid>> GetRoleIdsAsync(Guid userId, CancellationToken ct) => throw Down;
+
+    public Task ReplaceAsync(Guid userId, IReadOnlyCollection<Guid> roleIds, CancellationToken ct) => throw Down;
+
+    public Task AssignIfMissingAsync(Guid userId, string roleName, CancellationToken ct) => throw Down;
+
+    public Task AssignToActiveUsersWithoutRolesAsync(Guid roleId, CancellationToken ct) => throw Down;
+
+    public void Add(UserRole link) => throw Down;
 }
 
 internal sealed class FailingPolicyRepository(IRbacPolicyRepository inner, bool failVersion) : IRbacPolicyRepository

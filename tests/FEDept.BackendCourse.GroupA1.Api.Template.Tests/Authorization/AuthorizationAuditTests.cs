@@ -1,7 +1,15 @@
 using System.Net;
+using System.Text;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Rbac;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Tests.Auth;
 using FEDept.BackendCourse.GroupA1.Api.Template.Tests.Rbac;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 using Xunit;
 using static FEDept.BackendCourse.GroupA1.Api.Template.Tests.Authorization.AuthorizationTestKit;
 using static FEDept.BackendCourse.GroupA1.Api.Template.Tests.Rbac.RbacTestKit;
@@ -26,6 +34,22 @@ public sealed class AuthorizationAuditTests(RegistrationTestFactory factory) : I
         await AssertErrorAsync(response, HttpStatusCode.ServiceUnavailable, "authorization_unavailable");
         Assert.Equal(0, RbacProtectedTestController.CallsFor(user.Id));
         AssertLogged($"EventName=AccessRejected ActorUserId={user.Id} Permission=users Action=read", $"Result=unavailable Category={category}");
+    }
+
+    [Fact]
+    public async Task UserRolesUnavailable_Returns503_LogsSnapshotWithVersion()
+    {
+        var user = await CreateUserWithRolesAsync(factory.Services, RbacCatalog.UserRole);
+        var version = await GetVersionAsync(factory.Services);
+        using var app = factory.WithUserRolesDown(_logs);
+        using var client = AuthTestKit.CreateClient(app);
+
+        using var response = await SendAsync(client, HttpMethod.Get, $"/test/rbac/users/{user.Id}", factory.AccessCookie(user.Id));
+
+        await AssertErrorAsync(response, HttpStatusCode.ServiceUnavailable, "authorization_unavailable");
+        Assert.Equal(0, RbacProtectedTestController.CallsFor(user.Id));
+        AssertLogged($"EventName=AccessRejected ActorUserId={user.Id}",
+            $"PolicyVersion={version} Result=unavailable Category=rbac_snapshot");
     }
 
     [Fact]
@@ -90,6 +114,77 @@ public sealed class AuthorizationAuditTests(RegistrationTestFactory factory) : I
 
         await AssertErrorAsync(response, HttpStatusCode.Forbidden, "csrf_rejected");
         AssertLogged($"EventName=CsrfRejected UserId={user.Id}", "Category=csrf_rejected Reason=origin");
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("malformed")]
+    [InlineData("signature")]
+    [InlineData("expired")]
+    [InlineData("claims")]
+    [InlineData("token_use")]
+    [InlineData("user_inactive")]
+    public async Task Unauthenticated_Returns401_LogsCategory_NoRbac_NoHandler(string category)
+    {
+        // no grants: a call to RBAC would leave an AccessRejected line
+        var user = await CreateUserWithRolesAsync(factory.Services);
+        var token = await InvalidTokenAsync(category, user.Id);
+        using var app = factory.WithLogs(_logs);
+        using var client = AuthTestKit.CreateClient(app);
+
+        using var response = await SendAsync(client, HttpMethod.Get, $"/test/rbac/users/{user.Id}",
+            token is null ? null : $"access_token={token}");
+
+        await AssertErrorAsync(response, HttpStatusCode.Unauthorized, "invalid_session");
+        AssertLogged($"Auth audit EventName=AccessRejected Outcome=failure Category={category}", "RequestId:");
+        Assert.DoesNotContain(_logs.Messages, line =>
+            line.Contains($"RBAC audit EventName=AccessRejected ActorUserId={user.Id}", StringComparison.Ordinal));
+        Assert.Equal(0, RbacProtectedTestController.CallsFor(user.Id));
+        if (token is not null)
+        {
+            Assert.DoesNotContain(_logs.Messages, line => line.Contains(token, StringComparison.Ordinal));
+        }
+    }
+
+    private async Task<string?> InvalidTokenAsync(string category, Guid userId)
+    {
+        var tokens = factory.Services.GetRequiredService<ITokenService>();
+        var valid = tokens.Issue(userId).AccessToken;
+        switch (category)
+        {
+            case "missing":
+                return null;
+            case "malformed":
+                return "garbage";
+            case "signature":
+                var other = tokens.Issue(Guid.NewGuid()).AccessToken;
+                return valid[..valid.LastIndexOf('.')] + other[other.LastIndexOf('.')..];
+            case "expired":
+                return tokens.Issue(userId, DateTimeOffset.UtcNow.AddMinutes(-16)).AccessToken;
+            case "claims":
+                return SignWithAccessKey(userId, "another-audience", "access");
+            case "token_use":
+                return SignWithAccessKey(userId, null, "refresh");
+            case "user_inactive":
+                await AuthTestKit.SetStatusAsync(factory.Services, userId, UserStatus.Blocked);
+                return valid;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(category), category, null);
+        }
+    }
+
+    private string SignWithAccessKey(Guid userId, string? audience, string tokenUse)
+    {
+        var jwt = factory.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = jwt.Issuer,
+            Audience = audience ?? jwt.Audience,
+            Expires = DateTime.UtcNow.AddMinutes(5),
+            Claims = new Dictionary<string, object> { ["sub"] = userId.ToString(), ["token_use"] = tokenUse },
+            SigningCredentials = new SigningCredentials(
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.AccessSecret)), SecurityAlgorithms.HmacSha256)
+        });
     }
 
     // one line holds every part
