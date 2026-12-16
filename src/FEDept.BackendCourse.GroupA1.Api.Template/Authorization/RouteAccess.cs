@@ -16,15 +16,15 @@ public static class RouteAccess
             .ToList();
         var receipts = endpoint.Metadata.OfType<AcceptReceiptAttribute>().ToList();
 
+        // [AllowAnonymous] wins over any [Authorize], a permission and a receipt included, so this pair would open the route
+        if (isPublic && endpoint.Metadata.GetMetadata<IAuthorizeData>() is not null)
+        {
+            return "public and protected at the same time";
+        }
+
         if (permissions.Count == 0 && receipts.Count == 0)
         {
             return isPublic ? null : "no access declaration";
-        }
-
-        // [AllowAnonymous] wins over every requirement, so this pair would open the route
-        if (isPublic)
-        {
-            return "public and protected at the same time";
         }
 
         if (permissions.Count > 1 || receipts.Count > 1)
