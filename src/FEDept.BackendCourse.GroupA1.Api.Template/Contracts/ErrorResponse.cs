@@ -13,6 +13,7 @@ public static class ErrorResponses
     public static readonly ErrorResponse CsrfRejected = new("csrf_rejected", "The request origin is not allowed.");
     public static readonly ErrorResponse HttpsRequired = new("https_required", "Use HTTPS.");
     public static readonly ErrorResponse PermissionDenied = new("permission_denied", "You do not have permission to perform this operation.");
+    public static readonly ErrorResponse OwnershipDenied = new("ownership_denied", "You do not have access to this resource.");
     public static readonly ErrorResponse AuthorizationUnavailable = new("authorization_unavailable", "Access cannot be checked right now. Try again later.");
     public static readonly ErrorResponse NotFound = new("not_found", "The requested item was not found.");
     public static readonly ErrorResponse NameTaken = new("name_taken", "The name is already taken.");

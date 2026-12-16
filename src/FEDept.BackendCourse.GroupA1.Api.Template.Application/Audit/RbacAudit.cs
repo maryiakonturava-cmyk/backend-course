@@ -22,6 +22,11 @@ public sealed class RbacAudit(ILogger<RbacAudit> logger)
             "RBAC audit EventName={EventName} ActorUserId={ActorUserId} Permission={Permission} Action={Action} Operation={Operation} PolicyVersion={PolicyVersion} Result={Result}",
             "AccessAllowed", actorUserId, permission, action, operation, policyVersion, "allowed");
 
+    public void OwnershipDenied(Guid actorUserId, string? operation, Guid resourceId) =>
+        logger.LogInformation(
+            "RBAC audit EventName={EventName} ActorUserId={ActorUserId} Operation={Operation} ResourceId={ResourceId} Category={Category}",
+            "OwnershipDenied", actorUserId, operation, resourceId, "ownership_denied");
+
     public void RouteDeclarationInvalid(string? operation, string reason) =>
         logger.LogError("RBAC audit EventName={EventName} Operation={Operation} Reason={Reason}",
             "RouteDeclarationInvalid", operation, reason);
