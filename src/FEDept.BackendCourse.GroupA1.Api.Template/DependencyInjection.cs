@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Users;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
@@ -44,6 +45,8 @@ public static class DependencyInjection
                 context.RequestServices.GetRequiredService<IOptions<LoginOptions>>().Value.LoginPermitPerMinute));
             options.AddPolicy("refresh", context => PerIpPerMinute(context, "refresh",
                 context.RequestServices.GetRequiredService<IOptions<LoginOptions>>().Value.RefreshPermitPerMinute));
+            options.AddPolicy(UsersProfilePolicy, context => UserReadPartition(context, UsersProfilePolicy));
+            options.AddPolicy(UsersPhotoPolicy, context => UserReadPartition(context, UsersPhotoPolicy));
             options.OnRejected = async (context, ct) =>
             {
                 var http = context.HttpContext;
@@ -60,6 +63,12 @@ public static class DependencyInjection
                 else if (policy == "refresh")
                 {
                     audit.Refresh(null, "failure", "rate_limited_ip");
+                }
+                else if (policy is UsersProfilePolicy or UsersPhotoPolicy)
+                {
+                    var (actor, isSelf) = UserReadCaller(http);
+                    http.RequestServices.GetRequiredService<UserProfileAudit>().ProfileRead(
+                        policy == UsersProfilePolicy ? "profile" : "photo", isSelf, actor, null, "rate_limited", null, 0);
                 }
 
                 await http.Response.WriteAsJsonAsync(ErrorResponses.TooManyRequests(retryAfter), ct);
@@ -105,12 +114,41 @@ public static class DependencyInjection
         return services;
     }
 
+    public const string UsersProfilePolicy = "users-profile";
+    public const string UsersPhotoPolicy = "users-photo";
+
+    // runs after authentication: a signed-in caller gets own and foreign budgets keyed by user,
+    // so guests on the same address never use them up
+    private static RateLimitPartition<string> UserReadPartition(HttpContext context, string policy)
+    {
+        var limits = context.RequestServices.GetRequiredService<IOptions<UserProfileOptions>>().Value;
+        var (actor, isSelf) = UserReadCaller(context);
+        return actor is null
+            ? PerIpPerMinute(context, $"{policy}:ip", limits.ForeignReadPermitPerMinute)
+            : PerMinute(isSelf == true
+                ? ($"{policy}:self:{actor}", limits.SelfReadPermitPerMinute)
+                : ($"{policy}:foreign:{actor}", limits.ForeignReadPermitPerMinute));
+    }
+
+    private static (Guid? Actor, bool? IsSelf) UserReadCaller(HttpContext context)
+    {
+        if (!Guid.TryParse(context.User.FindFirst("sub")?.Value, out var actor))
+        {
+            return (null, null);
+        }
+
+        return (actor, context.Request.RouteValues["userId"] is string target && UserIds.IsSelf(target, actor));
+    }
+
     private static RateLimitPartition<string> PerIpPerMinute(HttpContext context, string policy, int permitLimit) =>
+        PerMinute(($"{policy}:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}", permitLimit));
+
+    private static RateLimitPartition<string> PerMinute((string Key, int PermitLimit) partition) =>
         RateLimitPartition.GetFixedWindowLimiter(
-            $"{policy}:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}",
+            partition.Key,
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = permitLimit,
+                PermitLimit = partition.PermitLimit,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             });

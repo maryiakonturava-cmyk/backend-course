@@ -7,6 +7,7 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
 using FEDept.BackendCourse.GroupA1.Api.Template.Users;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Controllers;
@@ -32,6 +33,7 @@ public sealed class UsersController(
     private Guid Actor => Guid.Parse(User.FindFirst("sub")!.Value);
 
     [HttpGet("{userId}")]
+    [EnableRateLimiting(DependencyInjection.UsersProfilePolicy)]
     [RequirePermission(RbacCatalog.UsersPermission, RbacCatalog.ReadAction)]
     [ProducesResponseType(typeof(UserProfileResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetProfile([FromRoute][RegularExpression(UserIdPattern)] string userId, CancellationToken ct)
@@ -66,6 +68,7 @@ public sealed class UsersController(
     }
 
     [HttpGet("{userId}/photo")]
+    [EnableRateLimiting(DependencyInjection.UsersPhotoPolicy)]
     [RequirePermission(RbacCatalog.UsersPermission, RbacCatalog.ReadAction)]
     [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK, "image/webp")]
     public async Task<IActionResult> GetPhoto([FromRoute][RegularExpression(UserIdPattern)] string userId, CancellationToken ct)
