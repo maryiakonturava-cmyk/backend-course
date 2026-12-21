@@ -25,6 +25,9 @@ services:
   # local S3 emulator for profile photos; development only, production uses real S3
   floci:
     image: floci/floci:2.7.0
+    environment:
+      # the default keeps S3 in memory; persistent keeps photos in floci-data across restarts
+      FLOCI_STORAGE_MODE: persistent
     ports:
       - "127.0.0.1:4566:4566"
     volumes:

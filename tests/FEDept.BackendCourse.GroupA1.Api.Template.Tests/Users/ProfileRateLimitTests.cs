@@ -99,17 +99,20 @@ public sealed class ProfileRateLimitTests(RegistrationTestFactory factory) : ICl
         Assert.Equal(HttpStatusCode.OK, (await ReadAsync(client, $"/users/{target}", cookie, 1))[0]);
     }
 
-    [Fact]
-    public async Task GuestRequests_DoNotUseUpUserBudget()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("access_token=not-a-token")]
+    public async Task GuestRequests_AlwaysEndWith401_AndDoNotUseUpUserBudget(string? guestCookie)
     {
         var (id, cookie) = await CreateCallerAsync(factory, "read");
         using var app = Limited();
         using var client = AuthTestKit.CreateClient(app);
 
-        var guest = await ReadAsync(client, $"/users/{id}", null, 5);
+        // spec 6.7: a request without a valid session still ends with 401, even past every limit
+        var guest = await ReadAsync(client, $"/users/{id}", guestCookie, SelfLimit + ForeignLimit + 1);
         var own = await ReadAsync(client, $"/users/{id}", cookie, SelfLimit);
 
-        Assert.Contains(HttpStatusCode.TooManyRequests, guest);
+        Assert.All(guest, code => Assert.Equal(HttpStatusCode.Unauthorized, code));
         Assert.All(own, code => Assert.Equal(HttpStatusCode.OK, code));
     }
 

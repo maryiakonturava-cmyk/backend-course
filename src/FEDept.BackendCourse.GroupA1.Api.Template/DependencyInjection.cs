@@ -117,14 +117,14 @@ public static class DependencyInjection
     public const string UsersProfilePolicy = "users-profile";
     public const string UsersPhotoPolicy = "users-photo";
 
-    // runs after authentication: a signed-in caller gets own and foreign budgets keyed by user,
-    // so guests on the same address never use them up
+    // runs after authentication: a signed-in caller gets own and foreign budgets keyed by user;
+    // a guest is never limited, so it always ends with 401 and never touches a user's budget
     private static RateLimitPartition<string> UserReadPartition(HttpContext context, string policy)
     {
         var limits = context.RequestServices.GetRequiredService<IOptions<UserProfileOptions>>().Value;
         var (actor, isSelf) = UserReadCaller(context);
         return actor is null
-            ? PerIpPerMinute(context, $"{policy}:ip", limits.ForeignReadPermitPerMinute)
+            ? RateLimitPartition.GetNoLimiter($"{policy}:guest")
             : PerMinute(isSelf == true
                 ? ($"{policy}:self:{actor}", limits.SelfReadPermitPerMinute)
                 : ($"{policy}:foreign:{actor}", limits.ForeignReadPermitPerMinute));
