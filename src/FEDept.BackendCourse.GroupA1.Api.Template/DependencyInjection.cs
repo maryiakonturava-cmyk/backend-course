@@ -6,6 +6,8 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Storage;
+using FEDept.BackendCourse.GroupA1.Api.Template.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors.Infrastructure;
@@ -21,6 +23,8 @@ public static class DependencyInjection
         services.AddOptions<FrontendOptions>()
             .Bind(configuration.GetSection("Frontend"));
         services.AddSingleton<IValidateOptions<LoginOptions>, AuthConfigurationValidator>();
+        services.AddOptions<PhotoStorageOptions>().ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PhotoStorageOptions>, PhotoStorageValidator>();
 
         services.AddRateLimiter(options =>
         {

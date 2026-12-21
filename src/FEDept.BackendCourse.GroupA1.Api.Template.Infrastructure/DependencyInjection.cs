@@ -1,14 +1,17 @@
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Email;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Storage;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Email;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Repositories;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure;
 
@@ -33,6 +36,8 @@ public static class DependencyInjection
             .Bind(configuration.GetSection("Jwt"));
         services.AddOptions<SmtpOptions>()
             .Bind(configuration.GetSection("Smtp"));
+        services.AddOptions<PhotoStorageOptions>()
+            .Bind(configuration.GetSection("PhotoStorage"));
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddMemoryCache();
@@ -42,6 +47,12 @@ public static class DependencyInjection
         services.AddSingleton<SmtpEmailSender>();
         services.AddSingleton<IEmailSender>(provider => provider.GetRequiredService<SmtpEmailSender>());
         services.AddSingleton<ILoginEmailSender>(provider => provider.GetRequiredService<SmtpEmailSender>());
+        services.AddSingleton<IPhotoStorage>(provider =>
+            provider.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.Backend switch
+            {
+                PhotoStorageBackend.Local => ActivatorUtilities.CreateInstance<LocalPhotoStorage>(provider),
+                var backend => throw new NotSupportedException($"Photo storage backend {backend} is not supported.")
+            });
 
         return services;
     }

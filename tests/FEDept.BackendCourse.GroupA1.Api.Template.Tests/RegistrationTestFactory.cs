@@ -16,6 +16,8 @@ public sealed class RegistrationTestFactory : WebApplicationFactory<Program>, IA
     private readonly string _challengeKey = NewKey();
     private readonly string _auditKey = NewKey();
 
+    public string PhotoRoot { get; } = Directory.CreateTempSubdirectory("photos-").FullName;
+
     private static string NewKey() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -36,7 +38,12 @@ public sealed class RegistrationTestFactory : WebApplicationFactory<Program>, IA
                 ["Login:RefreshPermitPerMinute"] = "10000",
                 ["Registration:RegisterPermitPerMinute"] = "10000",
                 ["Registration:ResendPermitPerMinute"] = "10000",
-                ["Registration:ConfirmPermitPerMinute"] = "10000"
+                ["Registration:ConfirmPermitPerMinute"] = "10000",
+                ["PhotoStorage:Backend"] = "Local",
+                ["PhotoStorage:LocalRoot"] = PhotoRoot,
+                ["PUBLIC_API_BASE_URL"] = "https://api.example.test",
+                ["UserProfile:SelfReadPermitPerMinute"] = "10000",
+                ["UserProfile:ForeignReadPermitPerMinute"] = "10000"
             }));
         builder.ConfigureLogging(logging => logging.ClearProviders());
     }
@@ -52,5 +59,6 @@ public sealed class RegistrationTestFactory : WebApplicationFactory<Program>, IA
     {
         await _postgres.DisposeAsync();
         await base.DisposeAsync();
+        Directory.Delete(PhotoRoot, recursive: true);
     }
 }
