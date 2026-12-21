@@ -277,6 +277,10 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
@@ -284,6 +288,10 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Migrations
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("PhotoKey")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -297,7 +305,15 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
-                    b.ToTable("Users");
+                    b.HasIndex("PhotoKey")
+                        .IsUnique();
+
+                    b.ToTable("Users", t =>
+                        {
+                            t.HasCheckConstraint("CK_Users_DisplayName", "\"DisplayName\" IS NULL OR (char_length(\"DisplayName\") BETWEEN 1 AND 80 AND \"DisplayName\" !~ '[\\x01-\\x1f\\x7f-\\x9f]')");
+
+                            t.HasCheckConstraint("CK_Users_Status", "\"Status\" IN ('Pending', 'Active', 'Blocked', 'Deleting', 'Deleted')");
+                        });
                 });
 
             modelBuilder.Entity("FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities.UserRole", b =>
