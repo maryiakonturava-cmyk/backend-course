@@ -23,6 +23,9 @@ coverage*.xml
 appsettings.Local.json
 .env
 
+# Local profile photos (PhotoStorage:Backend=Local in Development)
+.data/
+
 # Publish and package artifacts
 publish/
 *.nupkg

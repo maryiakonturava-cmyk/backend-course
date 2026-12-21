@@ -22,6 +22,26 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # local S3 emulator for profile photos; development only, production uses real S3
+  floci:
+    image: floci/floci:2.7.0
+    ports:
+      - "127.0.0.1:4566:4566"
+    volumes:
+      - floci-data:/app/data
+
+  # creates the photo bucket once; an existing bucket (409) counts as success
+  floci-init:
+    image: curlimages/curl:8.24.0
+    depends_on:
+      floci:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        code=$$(curl -s -o /dev/null -w '%{http_code}' -X PUT http://floci:4566/profile-photos)
+        && echo "create bucket: $$code" && { [ "$$code" = 200 ] || [ "$$code" = 409 ]; }
+
   api:
     build:
       context: .
@@ -31,6 +51,8 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
+      floci-init:
+        condition: service_completed_successfully
     env_file:
       - path: .env
         required: false
@@ -41,8 +63,18 @@ services:
       ConnectionStrings__Default: Host=db;Port=5432;Database=groupa1;Username=postgres;Password=postgres
       Smtp__Host: mailpit
       Smtp__Port: "1025"
+      PhotoStorage__Backend: S3
+      PhotoStorage__S3__ServiceUrl: http://floci:4566
+      PhotoStorage__S3__ForcePathStyle: "true"
+      PhotoStorage__S3__Bucket: profile-photos
+      # development keys: Floci accepts any keys by default
+      PhotoStorage__S3__AccessKey: test
+      PhotoStorage__S3__SecretKey: test
+      # must be https; compose itself serves plain http, so photoUrl points at the https dev profile
+      PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:-https://localhost:7135}
     ports:
       - "${API_PORT:-5117}:8080"
 
 volumes:
   postgres-data:
+  floci-data:

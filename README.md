@@ -58,7 +58,7 @@ dotnet dev-certs https --trust
 
 ## Run with Docker Desktop
 
-Create the local `.env` file described in [Authentication keys](#authentication-keys), then start the API, PostgreSQL, and Mailpit containers:
+Create the local `.env` file described in [Authentication keys](#authentication-keys), then start the API, PostgreSQL, Mailpit and Floci (the local S3 emulator for profile photos) containers:
 
 ```bash
 docker compose up --build -d
@@ -147,6 +147,19 @@ Registration rate limits. Each endpoint has its own counter per client IP; users
 Cross-origin browser POSTs must send `X-CSRF-Protection: 1` and use `credentials: "include"`.
 Forwarded headers trust loopback proxies only. Add non-loopback proxy addresses to `KnownProxies` or `KnownIPNetworks`; do not clear those trust lists.
 
+## Profile photos
+
+`GET /users/{userId}/photo` streams the photo whose key is stored in `Users.PhotoKey`. The API reads it from one of two backends, chosen by `PhotoStorage:Backend`:
+
+- `Local` (Development only; any other environment fails at startup): files in `PhotoStorage:LocalRoot`. `appsettings.Development.json` uses `.data/photos`, which is git-ignored, so `dotnet run` needs no S3 server. Put a file there and set its name as a user's `PhotoKey`.
+- `S3` (the default): `PhotoStorage:S3:Bucket`, `AccessKey` and `SecretKey` are required, `Region` defaults to `us-east-1`, and `ServiceUrl` (with `ForcePathStyle=true`) points at an S3-compatible server instead of AWS. See `.env.example`.
+
+Compose runs [Floci](https://floci.io/floci/) as the S3 server and `floci-init` creates the `profile-photos` bucket. To use it from `dotnet run`, start it with `docker compose up -d db mailpit floci floci-init` and set `PhotoStorage__Backend=S3`, `PhotoStorage__S3__ServiceUrl=http://localhost:4566`, `PhotoStorage__S3__ForcePathStyle=true`, `PhotoStorage__S3__Bucket=profile-photos` and any non-empty keys. Upload a photo with `curl -X PUT --data-binary @photo.webp http://127.0.0.1:4566/profile-photos/<key>`.
+
+In production the S3 credentials need only `s3:GetObject` on the bucket's objects and `s3:ListBucket` on the bucket; without `ListBucket` a missing object answers `AccessDenied` instead of `NoSuchKey`, and the API reports it as a storage outage rather than a missing photo.
+
+`PUBLIC_API_BASE_URL` (an absolute https URL without a query or fragment) builds the `photoUrl` in profile responses; startup fails without it.
+
 ## First RBAC admin
 
 Every endpoint except `/health`, the OpenAPI document and `/auth/*` needs a permission, and `/admin/rbac/*` needs `rbac` `manage`, which only the `admin` role has. On an empty database the API creates the roles and permissions once, at startup, and only when `RBAC_BOOTSTRAP_ADMIN_USER_ID` names an existing user. Until then it logs `BootstrapSkipped` and writes nothing, so nobody can reach `/admin/rbac`.
@@ -171,6 +184,8 @@ That user gets `admin`, and every active user gets `user`. Later starts skip boo
 | `POST` | `/auth/refresh` | New token pair from the refresh cookie. |
 | `POST` | `/auth/logout` | Clear both session cookies. |
 | `GET`, `POST`, `PUT`, `DELETE` | `/admin/rbac/*` | Manage roles, permissions, grants and user roles; needs `rbac` `manage`. |
+| `GET` | `/users/{userId}` | Read a safe profile; needs `users` `read`, and `users` `read_any` for another user's id. |
+| `GET` | `/users/{userId}/photo` | Stream the profile photo (`image/webp`) with the same rights; see [Profile photos](#profile-photos). |
 
 Example requests are available in [`FEDept.BackendCourse.GroupA1.Api.Template.http`](src/FEDept.BackendCourse.GroupA1.Api.Template/FEDept.BackendCourse.GroupA1.Api.Template.http).
 

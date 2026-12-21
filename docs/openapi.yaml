@@ -21,6 +21,10 @@ tags:
       Role-based access control administration. Every operation requires the access cookie and the
       rbac@manage permission; 404 is returned only after that check passes. Each successful change
       raises the policy version by one.
+  - name: Users
+    description: >-
+      User profile reads. Both operations need the access cookie and users@read; another user's id also needs
+      users@read_any, checked before any lookup, so a caller without it cannot tell whether the id exists.
 paths:
   /health:
     get:
@@ -855,15 +859,101 @@ paths:
           description: last_admin.
         '503':
           $ref: '#/components/responses/AuthorizationUnavailable'
+  /users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Users]
+      operationId: getUserProfile
+      security:
+        - accessCookie: []
+      summary: Read a user's profile
+      description: >-
+        Returns the safe profile. The caller's own id (lowercase) needs users@read; any other id also needs
+        users@read_any. Checks run in this order: session (401), rate limit (429), users@read (403), userId format
+        (400), users@read_any for another id (403), lookup (404). Profiles of every status are returned.
+      responses:
+        '200':
+          description: The profile; all seven properties are always present.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/UsersBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RetryAfter'
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+  /users/{userId}/photo:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Users]
+      operationId: getUserPhoto
+      security:
+        - accessCookie: []
+      summary: Read a user's profile photo
+      description: >-
+        Streams the stored WebP photo with the same checks as the profile and its own rate limit. 404 when the user
+        does not exist, has no photo, or is being deleted or deleted. 503 service_unavailable when the photo storage
+        is unavailable or the stored photo is missing.
+      responses:
+        '200':
+          description: The photo bytes.
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                enum: [nosniff]
+            Cache-Control:
+              schema:
+                type: string
+                enum: ['private, max-age=300']
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/UsersBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RetryAfter'
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
 components:
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: >-
+        Letters, digits, '_' and '-', at most 128 characters; anything else returns 400. A well-formed id that is
+        not a known user returns 404.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{1,128}$'
+        maxLength: 128
   securitySchemes:
     accessCookie:
       type: apiKey
       in: cookie
       name: access_token
       description: >-
-        HS256 JWT set by sign-in, confirmation and refresh. The /admin/rbac endpoints require it,
-        and the signed-in user also needs the rbac@manage permission.
+        HS256 JWT set by sign-in, confirmation and refresh. The /admin/rbac and /users endpoints require it,
+        and the signed-in user also needs the permission each operation names.
     refreshCookie:
       type: apiKey
       in: cookie
@@ -1125,7 +1215,44 @@ components:
           example:
             code: service_unavailable
             message: The service is temporarily unavailable. Try again later.
+    UsersBadRequest:
+      description: The userId does not match the allowed format. The errors object is keyed by userId.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
   schemas:
+    UserProfile:
+      type: object
+      additionalProperties: false
+      required: [id, email, displayName, photoUrl, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: [string, 'null']
+          maxLength: 80
+        photoUrl:
+          type: [string, 'null']
+          format: uri
+          description: >-
+            {PUBLIC_API_BASE_URL}/users/{id}/photo, or null when there is no photo or the user is being deleted
+            or deleted.
+        status:
+          type: string
+          enum: [pending, active, blocked, deleting, deleted]
+        createdAt:
+          type: string
+          format: date-time
+          description: UTC.
+        updatedAt:
+          type: string
+          format: date-time
+          description: UTC.
     RegisterRequest:
       type: object
       additionalProperties: false
