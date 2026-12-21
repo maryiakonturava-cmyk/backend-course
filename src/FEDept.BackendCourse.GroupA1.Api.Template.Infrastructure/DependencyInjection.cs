@@ -51,7 +51,8 @@ public static class DependencyInjection
             provider.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.Backend switch
             {
                 PhotoStorageBackend.Local => ActivatorUtilities.CreateInstance<LocalPhotoStorage>(provider),
-                var backend => throw new NotSupportedException($"Photo storage backend {backend} is not supported.")
+                _ => ActivatorUtilities.CreateInstance<S3PhotoStorage>(provider,
+                    S3PhotoStorage.CreateClient(provider.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.S3))
             });
 
         return services;
