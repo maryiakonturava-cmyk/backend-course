@@ -25,6 +25,11 @@ public static class DependencyInjection
         services.AddSingleton<IValidateOptions<LoginOptions>, AuthConfigurationValidator>();
         services.AddOptions<PhotoStorageOptions>().ValidateOnStart();
         services.AddSingleton<IValidateOptions<PhotoStorageOptions>, PhotoStorageValidator>();
+        services.AddOptions<PublicApiOptions>()
+            .Configure(options => options.BaseUrl = PublicApiOptions.Normalize(configuration[PublicApiOptions.Key]))
+            .Validate(options => PublicApiOptions.IsValid(options.BaseUrl),
+                $"{PublicApiOptions.Key} must be an absolute https URL without a query or fragment.")
+            .ValidateOnStart();
 
         services.AddRateLimiter(options =>
         {

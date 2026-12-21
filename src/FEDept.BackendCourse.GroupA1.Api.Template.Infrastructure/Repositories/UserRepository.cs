@@ -1,3 +1,4 @@
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
@@ -12,6 +13,19 @@ public sealed class UserRepository(AppDbContext db) : IUserRepository
 
     public Task<User?> FindByIdAsync(Guid id, CancellationToken ct) =>
         db.Users.AsNoTracking().SingleOrDefaultAsync(user => user.Id == id, ct);
+
+    public Task<UserProfileRow?> FindProfileAsync(Guid id, CancellationToken ct) =>
+        db.Users.AsNoTracking()
+            .Where(user => user.Id == id)
+            .Select(user => new UserProfileRow(
+                user.Id, user.Email, user.DisplayName, user.PhotoKey, user.Status, user.CreatedAt, user.UpdatedAt))
+            .SingleOrDefaultAsync(ct);
+
+    public Task<UserPhotoRow?> FindPhotoAsync(Guid id, CancellationToken ct) =>
+        db.Users.AsNoTracking()
+            .Where(user => user.Id == id)
+            .Select(user => new UserPhotoRow(user.Id, user.Status, user.PhotoKey))
+            .SingleOrDefaultAsync(ct);
 
     public Task<bool> IsActiveAsync(Guid id, CancellationToken ct) =>
         db.Users.AsNoTracking().AnyAsync(user => user.Id == id && user.Status == UserStatus.Active, ct);

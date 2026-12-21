@@ -105,6 +105,10 @@ internal sealed class UnavailableUserRepository : IUserRepository
 
     public Task<User?> FindByIdAsync(Guid id, CancellationToken ct) => throw Down;
 
+    public Task<UserProfileRow?> FindProfileAsync(Guid id, CancellationToken ct) => throw Down;
+
+    public Task<UserPhotoRow?> FindPhotoAsync(Guid id, CancellationToken ct) => throw Down;
+
     public Task<bool> IsActiveAsync(Guid id, CancellationToken ct) => throw Down;
 
     public Task<bool> IsPendingAsync(Guid id, CancellationToken ct) => throw Down;

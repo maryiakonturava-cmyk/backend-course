@@ -40,8 +40,15 @@ public static class DependencyInjection
                 "RBAC_BOOTSTRAP_ADMIN_USER_ID must be a GUID.")
             .ValidateOnStart();
 
+        services.AddOptions<UserProfileOptions>()
+            .Bind(configuration.GetSection("UserProfile"))
+            .Validate(options => options.SelfReadPermitPerMinute > 0 && options.ForeignReadPermitPerMinute > 0,
+                "UserProfile:SelfReadPermitPerMinute and ForeignReadPermitPerMinute must be positive.")
+            .ValidateOnStart();
+
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AuthAudit>();
+        services.AddSingleton<UserProfileAudit>();
         services.AddSingleton<RbacAudit>();
         // singleton: holds the process-wide policy snapshot
         services.AddSingleton<RbacPolicyCache>();
@@ -51,6 +58,7 @@ public static class DependencyInjection
         services.AddScoped<IRbacBootstrapService, RbacBootstrapService>();
         services.AddScoped<IRbacAuthorizer, RbacAuthorizer>();
         services.AddScoped<IRbacAdminService, RbacAdminService>();
+        services.AddScoped<IUserProfileService, UserProfileService>();
 
         return services;
     }
