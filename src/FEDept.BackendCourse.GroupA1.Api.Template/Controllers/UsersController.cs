@@ -64,4 +64,47 @@ public sealed class UsersController(
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, ErrorResponses.AuthorizationUnavailable);
         }
     }
+
+    [HttpGet("{userId}/photo")]
+    [RequirePermission(RbacCatalog.UsersPermission, RbacCatalog.ReadAction)]
+    [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK, "image/webp")]
+    public async Task<IActionResult> GetPhoto([FromRoute][RegularExpression(UserIdPattern)] string userId, CancellationToken ct)
+    {
+        var started = timeProvider.GetTimestamp();
+        var result = await profiles.GetPhotoAsync(Actor, userId, ct);
+
+        void Audit(string outcome, string? category, bool withTarget) =>
+            audit.ProfileRead("photo", result.IsSelf, Actor, withTarget ? userId : null, outcome, category,
+                timeProvider.GetElapsedTime(started).TotalMilliseconds);
+
+        switch (result)
+        {
+            case PhotoReadResult.Found found:
+                if (!found.IsSelf)
+                {
+                    Audit("success", null, withTarget: true);
+                }
+
+                Response.Headers.XContentTypeOptions = "nosniff";
+                Response.Headers.CacheControl = "private, max-age=300";
+                // no download name, so no Content-Disposition; the result disposes the stream
+                return File(found.Content, "image/webp");
+            case PhotoReadResult.Denied:
+                Audit("denied", "read_any", withTarget: false);
+                return StatusCode(StatusCodes.Status403Forbidden, ErrorResponses.PermissionDenied);
+            case PhotoReadResult.NotFound:
+                Audit("not_found", null, withTarget: true);
+                return NotFound(ErrorResponses.NotFound);
+            case PhotoReadResult.RbacUnavailable:
+                Audit("unavailable", "rbac", withTarget: false);
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, ErrorResponses.AuthorizationUnavailable);
+            case PhotoReadResult.ObjectMissing:
+                // the database and the storage disagree: logged at Error for an operator
+                Audit("inconsistent", "photo_object_missing", withTarget: true);
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, ErrorResponses.ServiceUnavailable);
+            default:
+                Audit("unavailable", "storage", withTarget: true);
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, ErrorResponses.ServiceUnavailable);
+        }
+    }
 }
