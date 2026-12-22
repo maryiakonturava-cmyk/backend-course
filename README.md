@@ -162,7 +162,7 @@ In production the S3 credentials need only `s3:GetObject` on the bucket's object
 
 ## First RBAC admin
 
-Every endpoint except `/health`, the OpenAPI document and `/auth/*` needs a permission, and `/admin/rbac/*` needs `rbac` `manage`, which only the `admin` role has. On an empty database the API creates the roles and permissions once, at startup, and only when `RBAC_BOOTSTRAP_ADMIN_USER_ID` names an existing user. Until then it logs `BootstrapSkipped` and writes nothing, so nobody can reach `/admin/rbac`.
+Every endpoint except `/health`, the OpenAPI document and `/auth/*` needs a permission, and `/admin/rbac/*` needs `rbac` `manage`, which only the `admin` role has. On an empty database the API creates the roles and permissions once, at startup, and only when `RBAC_BOOTSTRAP_ADMIN_USER_ID` names an existing user. Until then it logs `BootstrapSkipped` and writes nothing, so nobody can reach `/admin/rbac`; while the variable is set and bootstrap has not run (an unknown user, or an error at startup), `/health` reports `Unhealthy` until a restart bootstraps.
 
 1. Start the API with the variable empty, register an account and confirm it.
 2. Find its id: `docker compose exec db psql -U postgres -d groupa1 -c 'SELECT "Id", "Email" FROM "Users";'` lists every user (the `sub` claim of its access token holds the same id).
@@ -174,7 +174,7 @@ That user gets `admin`, and every active user gets `user`. Later starts skip boo
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| `GET` | `/health` | Returns `200 Healthy` when PostgreSQL is reachable, the RBAC policy loads and every route has a valid access declaration, `503 Unhealthy` otherwise. |
+| `GET` | `/health` | Returns `200 Healthy` when PostgreSQL is reachable, the RBAC policy loads (and, with `RBAC_BOOTSTRAP_ADMIN_USER_ID` set, bootstrap has run) and every route has a valid access declaration, `503 Unhealthy` otherwise. |
 | `POST` | `/auth/register` | Register an account; may send an email confirmation. |
 | `POST` | `/auth/register/confirm` | Confirm registration with an OTP or magic-link token. |
 | `POST` | `/auth/register/resend` | Send a new registration code or link. |

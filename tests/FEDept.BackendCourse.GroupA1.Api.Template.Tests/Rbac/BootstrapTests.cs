@@ -1,3 +1,4 @@
+using System.Net;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
@@ -50,7 +51,7 @@ public sealed class BootstrapTests(RegistrationTestFactory factory) : IClassFixt
     }
 
     [Fact]
-    public async Task Startup_WithoutEnvVar_StaysEmpty_ThenWithEnvVar_Bootstraps()
+    public async Task Startup_WithoutEnvVar_StaysEmpty_UnknownAdminIsUnhealthy_ThenWithEnvVar_Bootstraps()
     {
         // own database: the lifecycle test above bootstraps the class database
         var app = new RegistrationTestFactory();
@@ -68,11 +69,20 @@ public sealed class BootstrapTests(RegistrationTestFactory factory) : IClassFixt
                 Assert.Empty(await scope.ServiceProvider.GetRequiredService<AppDbContext>().Roles.ToListAsync());
             }
 
+            // configured but skipped (no such user): nothing signals it except /health
+            using (var unknown = app.WithSettings(new Dictionary<string, string?> { ["RBAC_BOOTSTRAP_ADMIN_USER_ID"] = Guid.NewGuid().ToString() }))
+            using (var client = AuthTestKit.CreateClient(unknown))
+            using (var health = await client.GetAsync("/health"))
+            {
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, health.StatusCode);
+            }
+
             var adminId = await AuthTestKit.CreateUserAsync(app.Services, AuthTestKit.NewEmail());
             using (var configured = app.WithSettings(new Dictionary<string, string?> { ["RBAC_BOOTSTRAP_ADMIN_USER_ID"] = adminId.ToString() }))
             using (var client = AuthTestKit.CreateClient(configured))
-            using (await client.GetAsync("/health"))
+            using (var health = await client.GetAsync("/health"))
             {
+                Assert.Equal(HttpStatusCode.OK, health.StatusCode);
             }
 
             using var afterScope = app.Services.CreateScope();

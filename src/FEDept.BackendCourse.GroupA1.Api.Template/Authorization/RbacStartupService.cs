@@ -18,7 +18,7 @@ public sealed class RbacStartupService(IServiceScopeFactory scopes, IOptions<Rba
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            // the app still starts; /health stays Unhealthy until the policy loads
+            // the app still starts; /health stays Unhealthy while the catalog is empty, so a restart retries it
             audit.BootstrapSkipped("error", exception.GetType().Name);
         }
 
