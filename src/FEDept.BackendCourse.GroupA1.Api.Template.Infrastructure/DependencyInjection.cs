@@ -1,3 +1,4 @@
+using Amazon.S3;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Email;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
@@ -47,12 +48,14 @@ public static class DependencyInjection
         services.AddSingleton<SmtpEmailSender>();
         services.AddSingleton<IEmailSender>(provider => provider.GetRequiredService<SmtpEmailSender>());
         services.AddSingleton<ILoginEmailSender>(provider => provider.GetRequiredService<SmtpEmailSender>());
+        // registered, so the container disposes it; created only when the S3 backend asks for it
+        services.AddSingleton<IAmazonS3>(provider =>
+            S3PhotoStorage.CreateClient(provider.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.S3));
         services.AddSingleton<IPhotoStorage>(provider =>
             provider.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.Backend switch
             {
                 PhotoStorageBackend.Local => ActivatorUtilities.CreateInstance<LocalPhotoStorage>(provider),
-                _ => ActivatorUtilities.CreateInstance<S3PhotoStorage>(provider,
-                    S3PhotoStorage.CreateClient(provider.GetRequiredService<IOptions<PhotoStorageOptions>>().Value.S3))
+                _ => ActivatorUtilities.CreateInstance<S3PhotoStorage>(provider)
             });
 
         return services;
