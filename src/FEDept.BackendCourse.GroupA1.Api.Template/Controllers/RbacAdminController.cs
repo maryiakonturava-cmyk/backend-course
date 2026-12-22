@@ -154,6 +154,7 @@ public sealed class RbacAdminController(IRbacAdminService service, RbacAudit aud
                     RbacConflict.InUse => ErrorResponses.InUse,
                     RbacConflict.ActionInUse => ErrorResponses.ActionInUse,
                     RbacConflict.LastAdmin => ErrorResponses.LastAdmin,
+                    RbacConflict.UserNotActive => ErrorResponses.UserNotActive,
                     _ => throw new InvalidOperationException("Unknown RBAC conflict.")
                 });
             default:

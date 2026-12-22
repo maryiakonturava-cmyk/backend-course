@@ -17,4 +17,4 @@ public abstract record RbacResult<T>
     public sealed record Conflict(RbacConflict Reason) : RbacResult<T>;
 }
 
-public enum RbacConflict { NameTaken, GrantExists, InUse, ActionInUse, LastAdmin }
+public enum RbacConflict { NameTaken, GrantExists, InUse, ActionInUse, LastAdmin, UserNotActive }

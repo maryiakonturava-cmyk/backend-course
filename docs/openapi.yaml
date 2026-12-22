@@ -856,7 +856,7 @@ paths:
           description: The user or one of the roles does not exist.
         '409':
           $ref: '#/components/responses/RbacConflict'
-          description: last_admin.
+          description: last_admin, or user_not_active when the user is not active (for example still pending confirmation).
         '503':
           $ref: '#/components/responses/AuthorizationUnavailable'
   /users/{userId}:
@@ -1471,7 +1471,8 @@ components:
         code:
           type: string
           enum: [invalid_credentials, invalid_session, invalid_challenge, too_many_requests, csrf_rejected, https_required, service_unavailable,
-            permission_denied, authorization_unavailable, not_found, name_taken, grant_exists, in_use, action_in_use, last_admin]
+            permission_denied, authorization_unavailable, not_found, name_taken, grant_exists, in_use, action_in_use, last_admin,
+            user_not_active]
         message:
           type: string
     RoleRequest:

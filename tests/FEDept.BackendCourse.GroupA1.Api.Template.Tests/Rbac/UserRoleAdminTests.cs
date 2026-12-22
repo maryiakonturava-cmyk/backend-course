@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Rbac;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
 using FEDept.BackendCourse.GroupA1.Api.Template.Tests.Auth;
@@ -151,6 +152,25 @@ public sealed class UserRoleAdminTests : IClassFixture<RegistrationTestFactory>,
         Assert.Equal(version, await GetVersionAsync(_app.Services));
         Assert.Equal(linksBefore.Order(StringComparer.Ordinal), (await StoredRoleIdsAsync(adminId)).Order(StringComparer.Ordinal));
         Assert.Contains((await RoleIdAsync(RbacCatalog.AdminRole)).ToString(), linksBefore);
+    }
+
+    [Fact]
+    public async Task Replace_PendingUser_Returns409UserNotActive_NoLinks()
+    {
+        var (_, cookie) = await AdminAsync();
+        var pending = await CreateUserWithRolesAsync(_app.Services);
+        using (var scope = _app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users
+                .Where(user => user.Id == pending.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.Status, UserStatus.Pending));
+        }
+
+        using var response = await SendAsync(_client, HttpMethod.Put, Path(pending.Id), cookie,
+            new { roleIds = new[] { await RoleIdAsync(RbacCatalog.UserRole) } });
+
+        await AssertErrorAsync(response, HttpStatusCode.Conflict, "user_not_active");
+        Assert.Empty(await StoredRoleIdsAsync(pending.Id));
     }
 
     [Fact]

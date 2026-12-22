@@ -290,9 +290,16 @@ public sealed class RbacAdminService(
 
         return ChangeAsync<UserRolesDetails>(actorUserId, operation, UserEntity, userId, null, details => details.UserId, async token =>
         {
-            if (await users.FindByIdAsync(userId, token) is null || await roles.CountExistingAsync(roleIds, token) != roleIds.Count)
+            var user = await users.FindByIdAsync(userId, token);
+            if (user is null || await roles.CountExistingAsync(roleIds, token) != roleIds.Count)
             {
                 return RbacResult<UserRolesDetails>.NotFound.Instance;
+            }
+
+            // activation adds `user` to whatever links exist, so roles set before it would not stay as chosen
+            if (user.Status != UserStatus.Active)
+            {
+                return new RbacResult<UserRolesDetails>.Conflict(RbacConflict.UserNotActive);
             }
 
             await userRoles.ReplaceAsync(userId, roleIds, token);
@@ -431,6 +438,7 @@ public sealed class RbacAdminService(
         RbacConflict.InUse => "in_use",
         RbacConflict.ActionInUse => "action_in_use",
         RbacConflict.LastAdmin => "last_admin",
+        RbacConflict.UserNotActive => "user_not_active",
         _ => throw new ArgumentOutOfRangeException(nameof(conflict))
     };
 
