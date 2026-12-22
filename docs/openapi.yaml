@@ -916,6 +916,10 @@ paths:
               schema:
                 type: string
                 enum: ['private, max-age=300']
+            Vary:
+              schema:
+                type: string
+                enum: [Cookie]
           content:
             image/webp:
               schema:

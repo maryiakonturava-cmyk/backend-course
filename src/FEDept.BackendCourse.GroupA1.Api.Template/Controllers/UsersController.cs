@@ -90,6 +90,8 @@ public sealed class UsersController(
 
                 Response.Headers.XContentTypeOptions = "nosniff";
                 Response.Headers.CacheControl = "private, max-age=300";
+                // the cached copy must not be served to the next user signed in on the same browser
+                Response.Headers.Vary = "Cookie";
                 // no download name, so no Content-Disposition; the result disposes the stream
                 return File(found.Content, "image/webp");
             case PhotoReadResult.Denied:

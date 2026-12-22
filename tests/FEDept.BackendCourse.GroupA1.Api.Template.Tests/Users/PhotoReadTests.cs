@@ -38,6 +38,7 @@ public sealed class PhotoReadTests(RegistrationTestFactory factory) : IClassFixt
         Assert.Equal(["nosniff"], response.Headers.GetValues("X-Content-Type-Options"));
         // raw text: the parsed CacheControl value reorders its parts
         Assert.Equal("private, max-age=300", response.Headers.NonValidated["Cache-Control"].ToString());
+        Assert.Equal(["Cookie"], response.Headers.Vary);
         Assert.Null(response.Content.Headers.ContentDisposition);
         Assert.Null(response.Headers.ETag);
         Assert.DoesNotContain(response.Headers, header => header.Key.StartsWith("x-amz-", StringComparison.OrdinalIgnoreCase));
