@@ -10,7 +10,8 @@ public interface IUserRoleRepository
     // deletes the user's links at once and stages the new ones for IUnitOfWork.SaveChangesAsync; call inside a transaction
     Task ReplaceAsync(Guid userId, IReadOnlyCollection<Guid> roleIds, CancellationToken ct);
 
-    // links the role with this name to the user if the link is missing; no-op when the role does not exist
+    // links the role with this name to the user if the link is missing; no-op when the role does not exist;
+    // first takes a shared lock on the policy row, so it waits for a running bootstrap; call inside a transaction
     Task AssignIfMissingAsync(Guid userId, string roleName, CancellationToken ct);
 
     // links roleId to every Active user that has no role yet

@@ -101,6 +101,47 @@ public sealed class DefaultRoleTests : IClassFixture<RegistrationTestFactory>, I
     }
 
     [Fact]
+    public async Task Activation_DuringBootstrap_WaitsAndGetsUserRole()
+    {
+        // a fresh database, so the bootstrap simulated below is the first one
+        var factory = new RegistrationTestFactory();
+        await factory.InitializeAsync();
+        try
+        {
+            using var app = WithRegistration(factory, confirmationEnabled: false, new CapturingEmailSender());
+            using var client = AuthTestKit.CreateClient(app);
+            Task<HttpResponseMessage> registration;
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                await using var transaction = await db.Database.BeginTransactionAsync();
+                // bootstrap, still open: policy row locked, `user` role inserted but not committed
+                await db.Database.ExecuteSqlRawAsync("""SELECT 1 FROM "RbacPolicyStates" WHERE "Id" = 1 FOR UPDATE""");
+                var now = DateTimeOffset.UtcNow;
+                db.Roles.Add(new Role { Id = Guid.NewGuid(), Name = RbacCatalog.UserRole, CreatedAt = now, UpdatedAt = now });
+                await db.SaveChangesAsync();
+
+                registration = RegisterAsync(client, AuthTestKit.NewEmail());
+
+                // commit only once the registration is really blocked on the lock, or it would see the role anyway
+                await WaitForLockWaiterAsync(app.Services, registration);
+                await transaction.CommitAsync();
+            }
+
+            using var response = await registration;
+
+            // without the wait, the insert would not see the uncommitted role and the user would stay role-less
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            var userId = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+            Assert.Equal([RbacCatalog.UserRole], await RoleNamesAsync(app.Services, userId));
+        }
+        finally
+        {
+            await ((IAsyncLifetime)factory).DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task ActivatedUser_CanReadOwnProfileEndpoint()
     {
         await EnsureAdminAsync(_app.Services);
@@ -144,6 +185,23 @@ public sealed class DefaultRoleTests : IClassFixture<RegistrationTestFactory>, I
 
         Assert.Equal(HttpStatusCode.OK, confirmation.StatusCode);
         return (await confirmation.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+
+    // polls on its own connection until some session of this database waits on a row lock
+    private static async Task WaitForLockWaiterAsync(IServiceProvider services, Task request)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(10);
+        while (await db.Database.SqlQueryRaw<int>("""
+                   SELECT count(*)::int AS "Value" FROM pg_stat_activity
+                   WHERE wait_event_type = 'Lock' AND datname = current_database()
+                   """).SingleAsync() == 0)
+        {
+            Assert.False(request.IsCompleted, "the request finished without waiting for the lock");
+            Assert.True(DateTimeOffset.UtcNow < deadline, "the request never waited for the lock");
+            await Task.Delay(50);
+        }
     }
 
     private static async Task<User> FindUserAsync(IServiceProvider services, string email)

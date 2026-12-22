@@ -19,12 +19,17 @@ public sealed class UserRoleRepository(AppDbContext db) : IUserRoleRepository
         db.UserRoles.AddRange(roleIds.Select(roleId => new UserRole { UserId = userId, RoleId = roleId }));
     }
 
-    public Task AssignIfMissingAsync(Guid userId, string roleName, CancellationToken ct) =>
-        db.Database.ExecuteSqlInterpolatedAsync($"""
+    public async Task AssignIfMissingAsync(Guid userId, string roleName, CancellationToken ct)
+    {
+        // waits for a running bootstrap (FOR UPDATE on this row); a separate statement, so the insert's
+        // snapshot is taken after that commit and sees the new roles
+        await db.Database.ExecuteSqlRawAsync("""SELECT 1 FROM "RbacPolicyStates" WHERE "Id" = 1 FOR SHARE""", ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "UserRoles" ("UserId", "RoleId")
             SELECT {userId}, "Id" FROM "Roles" WHERE "Name" = {roleName}
             ON CONFLICT DO NOTHING
             """, ct);
+    }
 
     public Task AssignToActiveUsersWithoutRolesAsync(Guid roleId, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
