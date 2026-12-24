@@ -8,6 +8,10 @@ public class User
 
     public string PasswordHash { get; set; } = string.Empty;
 
+    public string? DisplayName { get; set; }
+
+    public string? PhotoKey { get; set; }
+
     public UserStatus Status { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }

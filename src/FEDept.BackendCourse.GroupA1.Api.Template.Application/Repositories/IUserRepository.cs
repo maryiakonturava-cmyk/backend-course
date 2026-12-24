@@ -1,3 +1,4 @@
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
@@ -8,6 +9,11 @@ public interface IUserRepository
     Task<User?> FindByEmailAsync(string normalizedEmail, CancellationToken ct);
 
     Task<User?> FindByIdAsync(Guid id, CancellationToken ct);
+
+    // only the profile columns, read without tracking
+    Task<UserProfileRow?> FindProfileAsync(Guid id, CancellationToken ct);
+
+    Task<UserPhotoRow?> FindPhotoAsync(Guid id, CancellationToken ct);
 
     Task<bool> IsActiveAsync(Guid id, CancellationToken ct);
 

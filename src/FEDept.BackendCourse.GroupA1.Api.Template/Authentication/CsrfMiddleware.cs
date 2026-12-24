@@ -1,4 +1,5 @@
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
+using FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
 using Microsoft.Extensions.Options;
 
@@ -11,13 +12,13 @@ public sealed class CsrfMiddleware(RequestDelegate next, IOptions<FrontendOption
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (!HttpMethods.IsGet(context.Request.Method)
-            && !HttpMethods.IsHead(context.Request.Method)
-            && !HttpMethods.IsOptions(context.Request.Method)
-            && !HttpMethods.IsTrace(context.Request.Method)
+        // without an established user, authorization answers 401 or 503, which wins over a CSRF refusal
+        var awaitsChallenge = RouteAccess.RequiresSession(context) && context.User.Identity?.IsAuthenticated != true;
+        if (!awaitsChallenge
+            && RouteAccess.IsStateChanging(context.Request)
             && Rejection(context.Request) is { } reason)
         {
-            audit.CsrfRejected(reason);
+            audit.CsrfRejected(reason, Guid.TryParse(context.User.FindFirst("sub")?.Value, out var userId) ? userId : null);
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             await context.Response.WriteAsJsonAsync(ErrorResponses.CsrfRejected);
             return;

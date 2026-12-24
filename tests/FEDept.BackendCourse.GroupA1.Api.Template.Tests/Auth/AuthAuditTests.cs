@@ -94,8 +94,9 @@ public sealed class AuthAuditTests(RegistrationTestFactory factory) : IClassFixt
         Assert.Contains(lines, line => line.Contains("EventName=Refresh", StringComparison.Ordinal) && line.Contains("Category=malformed", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.Contains("EventName=AccessRejected", StringComparison.Ordinal) && line.Contains("Category=missing", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.Contains("EventName=Logout", StringComparison.Ordinal));
-        Assert.Contains(lines, line => line.Contains("EventName=CsrfRejected", StringComparison.Ordinal) && line.Contains("Category=origin", StringComparison.Ordinal));
-        var auditLines = lines.Where(line => line.Contains("EventName=", StringComparison.Ordinal)).ToArray();
+        Assert.Contains(lines, line => line.Contains("EventName=CsrfRejected", StringComparison.Ordinal) && line.Contains("Category=csrf_rejected Reason=origin", StringComparison.Ordinal));
+        // RBAC startup lines are written outside any request, so only auth audit lines carry a RequestId
+        var auditLines = lines.Where(line => line.Contains("Auth audit EventName=", StringComparison.Ordinal)).ToArray();
         Assert.All(auditLines, line => Assert.Contains("RequestId:", line, StringComparison.Ordinal));
         AssertNoSecrets(lines, email, unknownEmail, Password, "wrong password 1", access, refresh);
     }

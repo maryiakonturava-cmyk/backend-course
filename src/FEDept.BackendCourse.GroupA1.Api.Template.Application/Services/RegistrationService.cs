@@ -3,6 +3,7 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Application.Email;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Extensions;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Rbac;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Security;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Users;
@@ -15,6 +16,7 @@ public sealed class RegistrationService(
     IUserRepository users,
     IRegistrationChallengeRepository challenges,
     IUnitOfWork unitOfWork,
+    IUserRoleRepository userRoles,
     IOptions<RegistrationOptions> options,
     IEmailSender emailSender,
     ILogger<RegistrationService> logger,
@@ -72,6 +74,12 @@ public sealed class RegistrationService(
                 }
 
                 await unitOfWork.SaveChangesAsync(ct);
+                if (user.Status == UserStatus.Active)
+                {
+                    // created active: same transaction as the user row; no-op before bootstrap
+                    await userRoles.AssignIfMissingAsync(user.Id, RbacCatalog.UserRole, ct);
+                }
+
                 await transaction.CommitAsync(ct);
 
                 if (secret is not null)
@@ -244,7 +252,8 @@ public sealed class RegistrationService(
         }
 
         challenge.ConsumedAt = now;
-        // shortcut: assign user role here once RBAC module exists
+        // same transaction as the activation; no-op before bootstrap
+        await userRoles.AssignIfMissingAsync(user.Id, RbacCatalog.UserRole, ct);
         await unitOfWork.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         user.Status = UserStatus.Active;

@@ -207,7 +207,14 @@ public sealed class BrowserProtectionTests(RegistrationTestFactory factory) : IC
     [Fact]
     public async Task PlainHttpOutsideDevelopment_Returns400HttpsRequired()
     {
-        using var app = factory.WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
+        // local photo storage is refused outside Development; nothing here reads a photo
+        using var app = factory.WithSettings(new Dictionary<string, string?>
+        {
+            ["PhotoStorage:Backend"] = "S3",
+            ["PhotoStorage:S3:Bucket"] = "placeholder",
+            ["PhotoStorage:S3:AccessKey"] = "placeholder",
+            ["PhotoStorage:S3:SecretKey"] = "placeholder"
+        }).WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
         using var client = CreateClient(app, "http://localhost");
 
         using var response = await client.PostAsJsonAsync("/auth/login", new { email = "user@example.com", password = "x" });

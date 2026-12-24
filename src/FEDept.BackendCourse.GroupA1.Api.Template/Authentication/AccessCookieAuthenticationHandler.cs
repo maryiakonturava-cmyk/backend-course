@@ -4,9 +4,9 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
+using FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 
@@ -23,16 +23,12 @@ public sealed class AccessCookieAuthenticationHandler(
     public const string SchemeName = "AccessCookie";
 
     private string _failure = "missing";
+    private string? _unavailableErrorType;
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         // Only [Authorize] endpoints need the DB-backed check; anonymous ones must keep working during DB outages.
-        var endpoint = Context.GetEndpoint();
-        // FallbackPolicy is not supported.
-        if (endpoint is null
-            || (endpoint.Metadata.GetMetadata<IAuthorizeData>() is null
-                && endpoint.Metadata.GetMetadata<AuthorizationPolicy>() is null)
-            || endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+        if (!RouteAccess.RequiresSession(Context))
         {
             return AuthenticateResult.NoResult();
         }
@@ -51,7 +47,20 @@ public sealed class AccessCookieAuthenticationHandler(
         }
 
         var userId = ((TokenValidation.Ok)validation).UserId;
-        if (!await users.IsActiveAsync(userId, Context.RequestAborted))
+        bool active;
+        try
+        {
+            active = await users.IsActiveAsync(userId, Context.RequestAborted);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // fail closed: an unknown status is not a valid session, and the challenge answers 503
+            _failure = "users";
+            _unavailableErrorType = exception.GetType().Name;
+            return AuthenticateResult.Fail(_failure);
+        }
+
+        if (!active)
         {
             _failure = "user_inactive";
             return AuthenticateResult.Fail(_failure);
@@ -64,6 +73,14 @@ public sealed class AccessCookieAuthenticationHandler(
 
     protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
     {
+        if (_unavailableErrorType is not null)
+        {
+            audit.DependencyUnavailable(_failure, _unavailableErrorType);
+            Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await Response.WriteAsJsonAsync(ErrorResponses.AuthorizationUnavailable);
+            return;
+        }
+
         audit.AccessRejected(_failure);
         Response.StatusCode = StatusCodes.Status401Unauthorized;
         await Response.WriteAsJsonAsync(ErrorResponses.InvalidSession);

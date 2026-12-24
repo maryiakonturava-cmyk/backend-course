@@ -16,24 +16,35 @@ tags:
   - name: Health
   - name: Registration
   - name: Authentication
+  - name: Rbac
+    description: >-
+      Role-based access control administration. Every operation requires the access cookie and the
+      rbac@manage permission; 404 is returned only after that check passes. Each successful change
+      raises the policy version by one.
+  - name: Users
+    description: >-
+      User profile reads. Both operations need the access cookie and users@read; another user's id also needs
+      users@read_any, checked before any lookup, so a caller without it cannot tell whether the id exists.
 paths:
   /health:
     get:
       tags: [Health]
       operationId: getHealth
       security: []
-      summary: Check API and database health
-      description: Runs an EF Core connection check against PostgreSQL.
+      summary: Check API, database, RBAC policy and route declarations
+      description: >-
+        Runs an EF Core connection check against PostgreSQL, checks that the RBAC policy loads and that every route
+        has a valid access declaration.
       responses:
         '200':
-          description: API is running and the database is reachable.
+          description: API is running, the database is reachable, the RBAC policy is loaded and every route declares its access.
           content:
             text/plain:
               schema:
                 type: string
                 const: Healthy
         '503':
-          description: The database is unreachable.
+          description: The database is unreachable, the RBAC policy cannot be loaded, or a route has no valid access declaration.
           content:
             text/plain:
               schema:
@@ -397,15 +408,556 @@ paths:
           $ref: '#/components/responses/HttpsRequired'
         '403':
           $ref: '#/components/responses/CsrfRejected'
+  /admin/rbac/roles:
+    get:
+      tags: [Rbac]
+      operationId: listRoles
+      security:
+        - accessCookie: []
+      summary: List roles
+      description: Returns every role, sorted by name.
+      responses:
+        '200':
+          description: All roles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RoleDetails'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+    post:
+      tags: [Rbac]
+      operationId: createRole
+      security:
+        - accessCookie: []
+      summary: Create a role
+      description: >-
+        The name is trimmed and lowercased; a blank description is stored as null. The new role has
+        no grants and no users.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleRequest'
+            example:
+              name: support.team
+              description: Handles support tickets
+      responses:
+        '201':
+          description: Role created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: name_taken.
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+  /admin/rbac/roles/{roleId}:
+    parameters:
+      - name: roleId
+        in: path
+        required: true
+        description: An invalid GUID returns 400.
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Rbac]
+      operationId: replaceRole
+      security:
+        - accessCookie: []
+      summary: Replace a role's name and description
+      description: Normalizes the input as create does and sets updatedAt. Grants and user links are kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleRequest'
+      responses:
+        '200':
+          description: Role replaced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: name_taken.
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+    delete:
+      tags: [Rbac]
+      operationId: deleteRole
+      security:
+        - accessCookie: []
+      summary: Delete an unused role
+      description: A role that any grant or user still uses cannot be deleted.
+      responses:
+        '204':
+          description: Role deleted; no body.
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: in_use.
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+  /admin/rbac/permissions:
+    get:
+      tags: [Rbac]
+      operationId: listPermissions
+      security:
+        - accessCookie: []
+      summary: List permissions
+      description: Returns every permission with its actions, sorted by name; actions are sorted too.
+      responses:
+        '200':
+          description: All permissions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PermissionDetails'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+    post:
+      tags: [Rbac]
+      operationId: createPermission
+      security:
+        - accessCookie: []
+      summary: Create a permission with its actions
+      description: The name and every action are trimmed and lowercased; actions must not repeat after that.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PermissionRequest'
+            example:
+              name: reports
+              description: Monthly reports
+              actions: [read, export]
+      responses:
+        '201':
+          description: Permission created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: name_taken.
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+  /admin/rbac/permissions/{permissionId}:
+    parameters:
+      - name: permissionId
+        in: path
+        required: true
+        description: An invalid GUID returns 400.
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Rbac]
+      operationId: replacePermission
+      security:
+        - accessCookie: []
+      summary: Replace a permission's name, description and action set
+      description: >-
+        Kept actions stay as they are, missing ones are removed and new ones added. All-actions grants
+        follow the new set; removing an action that a grant lists explicitly is rejected. A change that
+        leaves no user with rbac@manage is rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PermissionRequest'
+      responses:
+        '200':
+          description: Permission replaced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: action_in_use, name_taken or last_admin.
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+    delete:
+      tags: [Rbac]
+      operationId: deletePermission
+      security:
+        - accessCookie: []
+      summary: Delete an unused permission
+      description: Deletes the permission and its actions. A permission that any grant uses cannot be deleted.
+      responses:
+        '204':
+          description: Permission deleted; no body.
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: in_use.
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+  /admin/rbac/grants:
+    get:
+      tags: [Rbac]
+      operationId: listGrants
+      security:
+        - accessCookie: []
+      summary: List grants
+      description: Returns every grant, sorted by createdAt and then id.
+      responses:
+        '200':
+          description: All grants.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GrantDetails'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+    post:
+      tags: [Rbac]
+      operationId: createGrant
+      security:
+        - accessCookie: []
+      summary: Grant a permission to a role
+      description: >-
+        Omitted, null or empty actions grant every action of the permission, including actions added
+        later. Otherwise the listed actions must belong to the permission. A role has at most one grant
+        per permission.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantRequest'
+            example:
+              roleId: 2c4f09ad-610b-4c89-9c35-6df3ab02dbb9
+              permissionId: 8a1e6f02-3c5d-4b7a-9e21-0f4d6c8b2a13
+              actions: [read]
+      responses:
+        '201':
+          description: Grant created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GrantDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The role or the permission does not exist.
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: grant_exists or last_admin.
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+  /admin/rbac/grants/{grantId}:
+    parameters:
+      - name: grantId
+        in: path
+        required: true
+        description: An invalid GUID returns 400.
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Rbac]
+      operationId: replaceGrant
+      security:
+        - accessCookie: []
+      summary: Replace a grant's role, permission and actions
+      description: Follows the create rules. A change that leaves no user with rbac@manage is rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantRequest'
+      responses:
+        '200':
+          description: Grant replaced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GrantDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The grant, the role or the permission does not exist.
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: grant_exists or last_admin.
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+    delete:
+      tags: [Rbac]
+      operationId: deleteGrant
+      security:
+        - accessCookie: []
+      summary: Delete a grant
+      description: A deletion that leaves no user with rbac@manage is rejected.
+      responses:
+        '204':
+          description: Grant deleted; no body.
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: last_admin.
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+  /admin/rbac/users/{userId}/roles:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        description: An invalid GUID returns 400.
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Rbac]
+      operationId: getUserRoles
+      security:
+        - accessCookie: []
+      summary: Read a user's roles
+      description: Returns only the user id and role ids; no profile fields.
+      responses:
+        '200':
+          description: The user's roles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRolesDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+    put:
+      tags: [Rbac]
+      operationId: replaceUserRoles
+      security:
+        - accessCookie: []
+      summary: Replace a user's roles
+      description: >-
+        Replaces every role link of the user; an empty list removes all roles. A change that leaves no
+        user with rbac@manage is rejected. The change applies to the user's next request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRolesRequest'
+            example:
+              roleIds: [2c4f09ad-610b-4c89-9c35-6df3ab02dbb9]
+      responses:
+        '200':
+          description: Roles replaced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRolesDetails'
+        '400':
+          $ref: '#/components/responses/RbacBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: The user or one of the roles does not exist.
+        '409':
+          $ref: '#/components/responses/RbacConflict'
+          description: last_admin, or user_not_active when the user is not active (for example still pending confirmation).
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+  /users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Users]
+      operationId: getUserProfile
+      security:
+        - accessCookie: []
+      summary: Read a user's profile
+      description: >-
+        Returns the safe profile. The caller's own id (lowercase) needs users@read; any other id also needs
+        users@read_any. Checks run in this order: session (401), rate limit (429), users@read (403), userId format
+        (400), users@read_any for another id (403), lookup (404). Profiles of every status are returned.
+      responses:
+        '200':
+          description: The profile; all seven properties are always present.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '400':
+          $ref: '#/components/responses/UsersBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RetryAfter'
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
+  /users/{userId}/photo:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Users]
+      operationId: getUserPhoto
+      security:
+        - accessCookie: []
+      summary: Read a user's profile photo
+      description: >-
+        Streams the stored WebP photo with the same checks as the profile and its own rate limit. 404 when the user
+        does not exist, has no photo, or is being deleted or deleted. 503 service_unavailable when the photo storage
+        is unavailable or the stored photo is missing.
+      responses:
+        '200':
+          description: The photo bytes.
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                enum: [nosniff]
+            Cache-Control:
+              schema:
+                type: string
+                enum: ['private, max-age=300']
+            Vary:
+              schema:
+                type: string
+                enum: [Cookie]
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/UsersBadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RetryAfter'
+        '503':
+          $ref: '#/components/responses/AuthorizationUnavailable'
 components:
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: >-
+        Letters, digits, '_' and '-', at most 128 characters; anything else returns 400. A well-formed id that is
+        not a known user returns 404.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{1,128}$'
+        maxLength: 128
   securitySchemes:
     accessCookie:
       type: apiKey
       in: cookie
       name: access_token
       description: >-
-        HS256 JWT set by sign-in, confirmation and refresh. Endpoints protected with [Authorize]
-        will require it; none exist yet.
+        HS256 JWT set by sign-in, confirmation and refresh. The /admin/rbac and /users endpoints require it,
+        and the signed-in user also needs the permission each operation names.
     refreshCookie:
       type: apiKey
       in: cookie
@@ -573,6 +1125,91 @@ components:
           example:
             code: service_unavailable
             message: The service is temporarily unavailable. Try again later.
+    Forbidden:
+      description: >-
+        The user lacks the required permission (permission_denied), or a cross-origin write failed the CSRF
+        check (csrf_rejected).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            permissionDenied:
+              value:
+                code: permission_denied
+                message: You do not have permission to perform this operation.
+            csrfRejected:
+              value:
+                code: csrf_rejected
+                message: The request origin is not allowed.
+    NotFound:
+      description: The item in the path does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: not_found
+            message: The requested item was not found.
+    RbacConflict:
+      description: The change breaks an access-control rule; nothing is saved and the version is unchanged.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            nameTaken:
+              value:
+                code: name_taken
+                message: The name is already taken.
+            grantExists:
+              value:
+                code: grant_exists
+                message: The role already has a grant for this permission.
+            inUse:
+              value:
+                code: in_use
+                message: The item is in use and cannot be deleted.
+            actionInUse:
+              value:
+                code: action_in_use
+                message: An action being removed belongs to a role grant.
+            lastAdmin:
+              value:
+                code: last_admin
+                message: The change would leave no user who can manage access control.
+    RbacBadRequest:
+      description: >-
+        Malformed JSON, a missing required field or an invalid GUID, or a broken name, description,
+        actions or roleIds rule. The errors object is keyed by the field.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
+          example:
+            type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+            title: One or more validation errors occurred.
+            status: 400
+            errors:
+              name:
+                - The name must start with a letter and use at most 64 lowercase letters, digits, '.', '_' or '-'.
+    AuthorizationUnavailable:
+      description: >-
+        The user status or the RBAC policy cannot be read, so access is closed (authorization_unavailable), or the
+        database failed inside the operation (service_unavailable).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            authorizationUnavailable:
+              value:
+                code: authorization_unavailable
+                message: Access cannot be checked right now. Try again later.
+            serviceUnavailable:
+              value:
+                code: service_unavailable
+                message: The service is temporarily unavailable. Try again later.
     ServiceUnavailable:
       description: Database, token signing or SMTP unavailable.
       content:
@@ -582,7 +1219,44 @@ components:
           example:
             code: service_unavailable
             message: The service is temporarily unavailable. Try again later.
+    UsersBadRequest:
+      description: The userId does not match the allowed format. The errors object is keyed by userId.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
   schemas:
+    UserProfile:
+      type: object
+      additionalProperties: false
+      required: [id, email, displayName, photoUrl, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: [string, 'null']
+          maxLength: 80
+        photoUrl:
+          type: [string, 'null']
+          format: uri
+          description: >-
+            {PUBLIC_API_BASE_URL}/users/{id}/photo, or null when there is no photo or the user is being deleted
+            or deleted.
+        status:
+          type: string
+          enum: [pending, active, blocked, deleting, deleted]
+        createdAt:
+          type: string
+          format: date-time
+          description: UTC.
+        updatedAt:
+          type: string
+          format: date-time
+          description: UTC.
     RegisterRequest:
       type: object
       additionalProperties: false
@@ -796,9 +1470,153 @@ components:
       properties:
         code:
           type: string
-          enum: [invalid_credentials, invalid_session, invalid_challenge, too_many_requests, csrf_rejected, https_required, service_unavailable]
+          enum: [invalid_credentials, invalid_session, invalid_challenge, too_many_requests, csrf_rejected, https_required, service_unavailable,
+            permission_denied, authorization_unavailable, not_found, name_taken, grant_exists, in_use, action_in_use, last_admin,
+            user_not_active]
         message:
           type: string
+    RoleRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: >-
+            Trimmed and lowercased, then must match ^[a-z][a-z0-9._-]{0,63}$. Unique among roles.
+          example: support.team
+        description:
+          type: [string, 'null']
+          description: Trimmed; blank becomes null. At most 500 characters.
+    RoleDetails:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PermissionRequest:
+      type: object
+      required: [name, actions]
+      properties:
+        name:
+          type: string
+          description: >-
+            Trimmed and lowercased, then must match ^[a-z][a-z0-9._-]{0,63}$. Unique among permissions.
+          example: reports
+        description:
+          type: [string, 'null']
+          description: Trimmed; blank becomes null. At most 500 characters.
+        actions:
+          type: array
+          minItems: 1
+          maxItems: 64
+          description: Each is trimmed and lowercased, then follows the name pattern; no repeats after that.
+          items:
+            type: string
+          example: [read, export]
+    PermissionDetails:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, actions, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        actions:
+          type: array
+          description: Sorted by ordinal value.
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    GrantRequest:
+      type: object
+      required: [roleId, permissionId]
+      properties:
+        roleId:
+          type: string
+          format: uuid
+        permissionId:
+          type: string
+          format: uuid
+        actions:
+          type: [array, 'null']
+          description: >-
+            Omitted, null or empty means all actions. Each is trimmed and lowercased, must not repeat,
+            and must be one of the permission's actions.
+          items:
+            type: string
+    GrantDetails:
+      type: object
+      additionalProperties: false
+      required: [id, roleId, permissionId, allActions, actions, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        roleId:
+          type: string
+          format: uuid
+        permissionId:
+          type: string
+          format: uuid
+        allActions:
+          type: boolean
+        actions:
+          type: array
+          description: Empty when allActions is true; otherwise sorted by ordinal value.
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    UserRolesRequest:
+      type: object
+      required: [roleIds]
+      properties:
+        roleIds:
+          type: array
+          uniqueItems: true
+          description: The complete new set of role ids; must not repeat.
+          items:
+            type: string
+            format: uuid
+    UserRolesDetails:
+      type: object
+      additionalProperties: false
+      required: [userId, roleIds]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        roleIds:
+          type: array
+          description: Sorted by ordinal value.
+          items:
+            type: string
+            format: uuid
     RetryAfterResponse:
       type: object
       required: [code, message, retryAfterSeconds]

@@ -2,10 +2,15 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Users;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
+using FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Storage;
+using FEDept.BackendCourse.GroupA1.Api.Template.Users;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
@@ -19,6 +24,13 @@ public static class DependencyInjection
         services.AddOptions<FrontendOptions>()
             .Bind(configuration.GetSection("Frontend"));
         services.AddSingleton<IValidateOptions<LoginOptions>, AuthConfigurationValidator>();
+        services.AddOptions<PhotoStorageOptions>().ValidateOnStart();
+        services.AddSingleton<IValidateOptions<PhotoStorageOptions>, PhotoStorageValidator>();
+        services.AddOptions<PublicApiOptions>()
+            .Configure(options => options.BaseUrl = PublicApiOptions.Normalize(configuration[PublicApiOptions.Key]))
+            .Validate(options => PublicApiOptions.IsValid(options.BaseUrl),
+                $"{PublicApiOptions.Key} must be an absolute https URL without a query or fragment.")
+            .ValidateOnStart();
 
         services.AddRateLimiter(options =>
         {
@@ -33,6 +45,8 @@ public static class DependencyInjection
                 context.RequestServices.GetRequiredService<IOptions<LoginOptions>>().Value.LoginPermitPerMinute));
             options.AddPolicy("refresh", context => PerIpPerMinute(context, "refresh",
                 context.RequestServices.GetRequiredService<IOptions<LoginOptions>>().Value.RefreshPermitPerMinute));
+            options.AddPolicy(UsersProfilePolicy, context => UserReadPartition(context, UsersProfilePolicy));
+            options.AddPolicy(UsersPhotoPolicy, context => UserReadPartition(context, UsersPhotoPolicy));
             options.OnRejected = async (context, ct) =>
             {
                 var http = context.HttpContext;
@@ -50,6 +64,12 @@ public static class DependencyInjection
                 {
                     audit.Refresh(null, "failure", "rate_limited_ip");
                 }
+                else if (policy is UsersProfilePolicy or UsersPhotoPolicy)
+                {
+                    var (actor, isSelf) = UserReadCaller(http);
+                    http.RequestServices.GetRequiredService<UserProfileAudit>().ProfileRead(
+                        policy == UsersProfilePolicy ? "profile" : "photo", isSelf, actor, null, "rate_limited", null, 0);
+                }
 
                 await http.Response.WriteAsJsonAsync(ErrorResponses.TooManyRequests(retryAfter), ct);
             };
@@ -59,6 +79,15 @@ public static class DependencyInjection
         services.AddAuthentication(AccessCookieAuthenticationHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, AccessCookieAuthenticationHandler>(AccessCookieAuthenticationHandler.SchemeName, null);
         services.AddAuthorization();
+        // scoped: it reads the policy through the scoped IRbacAuthorizer
+        services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+        services.AddSingleton<IAuthorizationHandler, ReceiptAuthorizationHandler>();
+        // replaces the default handler to write the 403 and 503 bodies
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, RbacAuthorizationResultHandler>();
+        services.AddHostedService<RbacStartupService>();
+        // one instance serves both the startup log and the health check
+        services.AddSingleton<RouteDeclarationCheck>();
+        services.AddHostedService(provider => provider.GetRequiredService<RouteDeclarationCheck>());
         services.AddCors();
         services.AddOptions<CorsOptions>().Configure<IOptions<FrontendOptions>>((cors, frontend) =>
         {
@@ -68,7 +97,7 @@ public static class DependencyInjection
                     .WithOrigins(frontend.Value.Origin)
                     .AllowCredentials()
                     .WithHeaders("Content-Type", CsrfMiddleware.HeaderName)
-                    .WithMethods("GET", "POST"));
+                    .WithMethods("GET", "POST", "PUT", "DELETE"));
             }
         });
         services.AddExceptionHandler<DependencyFailureHandler>();
@@ -77,17 +106,49 @@ public static class DependencyInjection
 
         // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
         services.AddOpenApi();
-        services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
+        services.AddHealthChecks()
+            .AddDbContextCheck<AppDbContext>()
+            .AddCheck<RbacPolicyHealthCheck>("rbac")
+            .AddCheck<RouteDeclarationCheck>("routes");
 
         return services;
     }
 
+    public const string UsersProfilePolicy = "users-profile";
+    public const string UsersPhotoPolicy = "users-photo";
+
+    // runs after authentication: a signed-in caller gets own and foreign budgets keyed by user;
+    // a guest is never limited, so it always ends with 401 and never touches a user's budget
+    private static RateLimitPartition<string> UserReadPartition(HttpContext context, string policy)
+    {
+        var limits = context.RequestServices.GetRequiredService<IOptions<UserProfileOptions>>().Value;
+        var (actor, isSelf) = UserReadCaller(context);
+        return actor is null
+            ? RateLimitPartition.GetNoLimiter($"{policy}:guest")
+            : PerMinute(isSelf == true
+                ? ($"{policy}:self:{actor}", limits.SelfReadPermitPerMinute)
+                : ($"{policy}:foreign:{actor}", limits.ForeignReadPermitPerMinute));
+    }
+
+    private static (Guid? Actor, bool? IsSelf) UserReadCaller(HttpContext context)
+    {
+        if (!Guid.TryParse(context.User.FindFirst("sub")?.Value, out var actor))
+        {
+            return (null, null);
+        }
+
+        return (actor, context.Request.RouteValues["userId"] is string target && UserIds.IsSelf(target, actor));
+    }
+
     private static RateLimitPartition<string> PerIpPerMinute(HttpContext context, string policy, int permitLimit) =>
+        PerMinute(($"{policy}:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}", permitLimit));
+
+    private static RateLimitPartition<string> PerMinute((string Key, int PermitLimit) partition) =>
         RateLimitPartition.GetFixedWindowLimiter(
-            $"{policy}:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}",
+            partition.Key,
             _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = permitLimit,
+                PermitLimit = partition.PermitLimit,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             });

@@ -3,6 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Rbac;
+using FEDept.BackendCourse.GroupA1.Api.Template.Tests.Authorization;
+using FEDept.BackendCourse.GroupA1.Api.Template.Tests.Rbac;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -55,8 +58,7 @@ public sealed class SessionTests(RegistrationTestFactory factory) : IClassFixtur
     {
         using var app = WithProtectedRoute();
         using var client = CreateClient(app);
-        var email = NewEmail();
-        var userId = await CreateUserAsync(app.Services, email);
+        var (userId, email) = await RbacTestKit.CreateUserWithRolesAsync(app.Services, RbacCatalog.UserRole);
         using var login = await LoginAsync(client, email);
 
         using var response = await GetProtectedAsync(client, $"access_token={CookieValue(login, "access_token")}");
@@ -294,7 +296,7 @@ public sealed class SessionTests(RegistrationTestFactory factory) : IClassFixtur
 
         using var response = await GetProtectedAsync(client, $"access_token={token}");
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        await AuthorizationTestKit.AssertErrorAsync(response, HttpStatusCode.ServiceUnavailable, "authorization_unavailable");
     }
 
     [Fact]

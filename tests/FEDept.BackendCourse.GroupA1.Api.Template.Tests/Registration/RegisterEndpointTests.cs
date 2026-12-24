@@ -134,7 +134,8 @@ public sealed class RegisterEndpointTests : IClassFixture<RegistrationTestFactor
             .RegistrationChallenges.SingleAsync(item => item.Id == challenge.Id);
         Assert.Equal(challenge.SecretHash, savedChallenge.SecretHash);
         Assert.Equal(challenge.Attempts, savedChallenge.Attempts);
-        Assert.Equal(challenge.ExpiresAt, savedChallenge.ExpiresAt);
+        // PostgreSQL stores microseconds, the clock has 100 ns ticks
+        Assert.Equal(challenge.ExpiresAt, savedChallenge.ExpiresAt, TimeSpan.FromMicroseconds(1));
     }
 
     [Fact]

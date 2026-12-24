@@ -1,6 +1,7 @@
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Rbac;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,12 +32,33 @@ public static class DependencyInjection
         services.AddOptions<LoginOptions>()
             .Bind(configuration.GetSection("Login"))
             .ValidateOnStart();
+        // a flat env var, not a section, so it is copied by hand
+        services.AddOptions<RbacOptions>()
+            .Configure(options => options.BootstrapAdminUserId = configuration[RbacOptions.BootstrapAdminUserIdKey])
+            .Validate(options => string.IsNullOrWhiteSpace(options.BootstrapAdminUserId)
+                    || Guid.TryParse(options.BootstrapAdminUserId, out _),
+                "RBAC_BOOTSTRAP_ADMIN_USER_ID must be a GUID.")
+            .ValidateOnStart();
+
+        services.AddOptions<UserProfileOptions>()
+            .Bind(configuration.GetSection("UserProfile"))
+            .Validate(options => options.SelfReadPermitPerMinute > 0 && options.ForeignReadPermitPerMinute > 0,
+                "UserProfile:SelfReadPermitPerMinute and ForeignReadPermitPerMinute must be positive.")
+            .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AuthAudit>();
-        // scoped: both depend on the scoped repositories and unit of work
+        services.AddSingleton<UserProfileAudit>();
+        services.AddSingleton<RbacAudit>();
+        // singleton: holds the process-wide policy snapshot
+        services.AddSingleton<RbacPolicyCache>();
+        // scoped: they depend on the scoped repositories and unit of work
         services.AddScoped<IRegistrationService, RegistrationService>();
         services.AddScoped<ILoginService, LoginService>();
+        services.AddScoped<IRbacBootstrapService, RbacBootstrapService>();
+        services.AddScoped<IRbacAuthorizer, RbacAuthorizer>();
+        services.AddScoped<IRbacAdminService, RbacAdminService>();
+        services.AddScoped<IUserProfileService, UserProfileService>();
 
         return services;
     }

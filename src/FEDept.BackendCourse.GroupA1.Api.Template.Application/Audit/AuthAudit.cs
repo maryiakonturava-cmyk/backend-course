@@ -37,11 +37,12 @@ public sealed class AuthAudit(ILogger<AuthAudit> logger, IOptions<LoginOptions> 
         logger.LogInformation("Auth audit EventName={EventName} Outcome={Outcome} Category={Category}",
             "AccessRejected", "failure", category);
 
-    public void DependencyUnavailable(string dependency) =>
-        logger.LogWarning("Auth audit EventName={EventName} Outcome={Outcome} Category={Category}",
-            "DependencyUnavailable", "failure", dependency);
+    // errorType is the exception's type name, never its message
+    public void DependencyUnavailable(string dependency, string? errorType = null) =>
+        logger.LogWarning("Auth audit EventName={EventName} Outcome={Outcome} Category={Category} ErrorType={ErrorType}",
+            "DependencyUnavailable", "failure", dependency, errorType);
 
-    public void CsrfRejected(string reason) =>
-        logger.LogWarning("Auth audit EventName={EventName} Outcome={Outcome} Category={Category}",
-            "CsrfRejected", "failure", reason);
+    public void CsrfRejected(string reason, Guid? userId) =>
+        logger.LogWarning("Auth audit EventName={EventName} UserId={UserId} Outcome={Outcome} Category={Category} Reason={Reason}",
+            "CsrfRejected", userId, "failure", "csrf_rejected", reason);
 }
