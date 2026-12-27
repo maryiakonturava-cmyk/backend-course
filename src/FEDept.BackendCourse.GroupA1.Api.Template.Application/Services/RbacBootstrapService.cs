@@ -62,18 +62,8 @@ public sealed class RbacBootstrapService(
         return RbacBootstrapResult.Completed;
     }
 
-    private static Permission NewPermission(string name, IEnumerable<string> actions, DateTimeOffset now)
-    {
-        var id = Guid.NewGuid();
-        return new Permission
-        {
-            Id = id,
-            Name = name,
-            CreatedAt = now,
-            UpdatedAt = now,
-            Actions = [.. actions.Select(action => new PermissionAction { Id = Guid.NewGuid(), PermissionId = id, Name = action })]
-        };
-    }
+    private static Permission NewPermission(string name, IEnumerable<string> actions, DateTimeOffset now) =>
+        Permission.Create(RbacName.Create(name), null, actions, now);
 
     private static Role NewRole(string name, DateTimeOffset now) => Role.Create(RbacName.Create(name), null, now);
 

@@ -65,7 +65,7 @@ public sealed class RbacPolicySnapshotTests
         var grant = AllActionsGrant(ReaderRole, users);
         var before = RbacPolicySnapshot.Create(1, [users], [grant]);
 
-        users.Actions.Add(new PermissionAction { Id = Guid.NewGuid(), PermissionId = users.Id, Name = "list" });
+        users.Change(RbacName.Create("users"), null, new HashSet<string> { "read", "list" }, DateTimeOffset.UtcNow);
         var after = RbacPolicySnapshot.Create(2, [users], [grant]);
 
         Assert.False(before.Allows([ReaderRole], "users", "list"));
@@ -129,16 +129,8 @@ public sealed class RbacPolicySnapshotTests
         Assert.Equal("RBAC policy is inconsistent.", exception.Message);
     }
 
-    private static Permission NewPermission(string name, params string[] actions)
-    {
-        var id = Guid.NewGuid();
-        return new Permission
-        {
-            Id = id,
-            Name = name,
-            Actions = [.. actions.Select(action => new PermissionAction { Id = Guid.NewGuid(), PermissionId = id, Name = action })]
-        };
-    }
+    private static Permission NewPermission(string name, params string[] actions) =>
+        Permission.Create(RbacName.Create(name), null, actions, DateTimeOffset.UtcNow);
 
     private static Grant AllActionsGrant(Guid roleId, Permission permission) =>
         new() { Id = Guid.NewGuid(), RoleId = roleId, PermissionId = permission.Id, AllActions = true };

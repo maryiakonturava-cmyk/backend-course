@@ -93,17 +93,7 @@ public sealed class RbacAdminService(
 
         return ChangeAsync(actorUserId, operation, PermissionEntity, null, RbacConflict.NameTaken, permission => permission.Id, _ =>
         {
-            var now = timeProvider.GetUtcNow();
-            var normalized = RbacName.Create(name).Value;
-            var permission = new Permission
-            {
-                Id = Guid.NewGuid(),
-                Name = normalized,
-                Description = RbacNames.NormalizeDescription(description),
-                CreatedAt = now,
-                UpdatedAt = now,
-                Actions = [.. actionNames.Select(action => new PermissionAction { Name = action })]
-            };
+            var permission = Permission.Create(RbacName.Create(name), description, actionNames, timeProvider.GetUtcNow());
             permissions.Add(permission);
             return Task.FromResult<RbacResult<PermissionDetails>>(new RbacResult<PermissionDetails>.Ok(ToDetails(permission)));
         }, ct);
@@ -127,24 +117,14 @@ public sealed class RbacAdminService(
                     return RbacResult<PermissionDetails>.NotFound.Instance;
                 }
 
-                var removed = permission.Actions.Where(action => !actionNames.Contains(action.Name)).ToList();
+                var removed = permission.ActionsNotIn(actionNames);
                 if (removed.Count > 0
                     && await permissions.AnyExplicitlyGrantedAsync([.. removed.Select(action => action.Id)], token))
                 {
                     return new RbacResult<PermissionDetails>.Conflict(RbacConflict.ActionInUse);
                 }
 
-                // kept actions keep their ids; all-actions grants follow the new set without changes
-                permission.Actions.RemoveAll(removed.Contains);
-                var kept = permission.Actions.Select(action => action.Name).ToHashSet(StringComparer.Ordinal);
-                // no Id: a set key on an entity found through a navigation would be read as an existing row
-                permission.Actions.AddRange(actionNames.Where(action => !kept.Contains(action))
-                    .Select(action => new PermissionAction { Name = action }));
-
-                var normalized = RbacName.Create(name).Value;
-                permission.Name = normalized;
-                permission.Description = RbacNames.NormalizeDescription(description);
-                permission.UpdatedAt = timeProvider.GetUtcNow();
+                permission.Change(RbacName.Create(name), description, actionNames, timeProvider.GetUtcNow());
                 return new RbacResult<PermissionDetails>.Ok(ToDetails(permission));
             }, ct);
     }
@@ -185,7 +165,7 @@ public sealed class RbacAdminService(
                 return RbacResult<GrantDetails>.NotFound.Instance;
             }
 
-            if (ResolveActions(permission, actionNames) is not { } actionIds)
+            if (permission.FindActionIds(actionNames) is not { } actionIds)
             {
                 return ActionNotInPermission<GrantDetails>();
             }
@@ -225,7 +205,7 @@ public sealed class RbacAdminService(
                 return RbacResult<GrantDetails>.NotFound.Instance;
             }
 
-            if (ResolveActions(permission, actionNames) is not { } actionIds)
+            if (permission.FindActionIds(actionNames) is not { } actionIds)
             {
                 return ActionNotInPermission<GrantDetails>();
             }
@@ -404,13 +384,6 @@ public sealed class RbacAdminService(
         }
 
         return null;
-    }
-
-    // the ids of the named actions; null when one does not belong to the permission
-    private static HashSet<Guid>? ResolveActions(Permission permission, HashSet<string> actionNames)
-    {
-        var ids = permission.Actions.Where(action => actionNames.Contains(action.Name)).Select(action => action.Id).ToHashSet();
-        return ids.Count == actionNames.Count ? ids : null;
     }
 
     private static RbacResult<T>.Invalid ActionNotInPermission<T>() =>
