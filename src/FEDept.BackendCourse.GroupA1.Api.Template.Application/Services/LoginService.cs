@@ -5,7 +5,6 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Security;
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Users;
 using Microsoft.Extensions.Options;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
@@ -21,10 +20,6 @@ public sealed class LoginService(
     AuthAudit audit,
     TimeProvider timeProvider) : ILoginService
 {
-    public const int MaxOtpAttempts = 5;
-    public static readonly TimeSpan ChallengeLifetime = TimeSpan.FromMinutes(10);
-    public static readonly TimeSpan ResendPause = TimeSpan.FromSeconds(60);
-
     // prepared once; a missing account still costs one BCrypt check
     private static readonly string DummyHash = PasswordHasher.Hash(Guid.NewGuid().ToString());
 
@@ -34,8 +29,8 @@ public sealed class LoginService(
 
     public async Task<LoginResult> LoginAsync(string email, string password, string clientIp, CancellationToken ct)
     {
-        var normalizedEmail = EmailNormalizer.Normalize(email);
-        var emailRef = audit.EmailRef(normalizedEmail);
+        var normalizedEmail = EmailAddress.Create(email);
+        var emailRef = audit.EmailRef(normalizedEmail.Value);
         // reserves a failure slot before BCrypt, so concurrent guesses cannot exceed the limit
         if (failedLogins.TryBeginAttempt(emailRef, clientIp, out var attemptId) is { } wait)
         {
@@ -109,20 +104,20 @@ public sealed class LoginService(
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(ct);
         var (user, challenge) = await LockAsync(userId.Value, attemptId, ct);
-        if (challenge?.ConsumedReason == ConsumedReason.AttemptsExhausted)
+        if (challenge is { IsExhausted: true })
         {
             audit.Challenge(userId, attemptId, challenge.Method, "exhausted");
             return LoginConfirmResult.Exhausted.Instance;
         }
 
-        if (challenge is null || challenge.ConsumedAt is not null)
+        if (challenge is null || challenge.IsConsumed)
         {
             audit.Challenge(userId, attemptId, method, "rejected");
             return LoginConfirmResult.Invalid.Instance;
         }
 
         var now = timeProvider.GetUtcNow();
-        if (challenge.LastSentAt + ChallengeLifetime <= now)
+        if (challenge.IsExpired(now))
         {
             audit.Challenge(userId, attemptId, method, "expired");
             return LoginConfirmResult.Invalid.Instance;
@@ -143,21 +138,13 @@ public sealed class LoginService(
 
         if (!Hasher.Matches(secret, challenge.SecretHash))
         {
-            if (method == ChallengeMethod.Otp)
+            if (challenge.RegisterFailedAttempt(now))
             {
-                // the fifth entry is still checked; a fifth miss consumes the attempt
-                challenge.Attempts++;
-                if (challenge.Attempts >= MaxOtpAttempts)
-                {
-                    challenge.ConsumedAt = now;
-                    challenge.ConsumedReason = ConsumedReason.AttemptsExhausted;
-                }
-
                 await unitOfWork.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
             }
 
-            audit.Challenge(userId, attemptId, method, challenge.ConsumedAt is null ? "wrong_entry" : "exhausted");
+            audit.Challenge(userId, attemptId, method, challenge.IsConsumed ? "exhausted" : "wrong_entry");
             return LoginConfirmResult.Invalid.Instance;
         }
 
@@ -183,13 +170,13 @@ public sealed class LoginService(
         await using (var transaction = await unitOfWork.BeginTransactionAsync(ct))
         {
             (var user, challenge) = await LockAsync(userId.Value, attemptId, ct);
-            if (challenge?.ConsumedReason == ConsumedReason.AttemptsExhausted)
+            if (challenge is { IsExhausted: true })
             {
                 audit.Challenge(userId, attemptId, challenge.Method, "exhausted");
                 return LoginResendResult.Exhausted.Instance;
             }
 
-            if (challenge is null || challenge.ConsumedAt is not null)
+            if (challenge is null || challenge.IsConsumed)
             {
                 audit.Challenge(userId, attemptId, challenge?.Method, "rejected");
                 return LoginResendResult.Invalid.Instance;
@@ -203,17 +190,14 @@ public sealed class LoginService(
                 return LoginResendResult.InvalidCredentials.Instance;
             }
 
-            if (RetryAfter(challenge.LastSentAt, now) is { } wait)
+            if (LoginChallenge.RetryAfter(challenge.LastSentAt, now) is { } wait)
             {
                 audit.Challenge(userId, attemptId, challenge.Method, "cooldown");
                 return new LoginResendResult.TooSoon(wait);
             }
 
-            // an expired TTL does not block resend; the new send restarts it
             secret = ChallengeSecretGenerator.Generate(challenge.Method);
-            challenge.SecretHash = Hasher.Hash(secret);
-            challenge.LastSentAt = now;
-            challenge.Attempts = 0;
+            challenge.Resend(Hasher.Hash(secret), now);
             await unitOfWork.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             email = user.Email;
@@ -234,7 +218,7 @@ public sealed class LoginService(
     private async Task<LoginResult> StartChallengeAsync(Guid userId, CancellationToken ct)
     {
         var lastSentAt = await challenges.FindPendingLastSentAtAsync(userId, ct);
-        if (RetryAfter(lastSentAt, timeProvider.GetUtcNow()) is { } wait)
+        if (LoginChallenge.RetryAfter(lastSentAt, timeProvider.GetUtcNow()) is { } wait)
         {
             audit.Login(userId, null, "cooldown");
             return new LoginResult.TooManyRequests(wait);
@@ -256,7 +240,7 @@ public sealed class LoginService(
 
             var previous = await challenges.LockPendingByUserIdAsync(userId, ct);
             var now = timeProvider.GetUtcNow();
-            if (RetryAfter(previous?.LastSentAt, now) is { } lockedWait)
+            if (LoginChallenge.RetryAfter(previous?.LastSentAt, now) is { } lockedWait)
             {
                 audit.Login(userId, null, "cooldown");
                 return new LoginResult.TooManyRequests(lockedWait);
@@ -264,22 +248,12 @@ public sealed class LoginService(
 
             if (previous is not null)
             {
-                previous.ConsumedAt = now;
-                previous.ConsumedReason = ConsumedReason.Replaced;
+                previous.Consume(ConsumedReason.Replaced, now);
                 // separate save frees the partial unique index before the insert
                 await unitOfWork.SaveChangesAsync(ct);
             }
 
-            challenge = new LoginChallenge
-            {
-                Id = Guid.NewGuid(),
-                UserId = userId,
-                Method = method,
-                SecretHash = Hasher.Hash(secret),
-                LastSentAt = now,
-                Attempts = 0,
-                CreatedAt = now
-            };
+            challenge = LoginChallenge.Start(userId, method, Hasher.Hash(secret), now);
             challenges.Add(challenge);
             await unitOfWork.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
@@ -294,7 +268,7 @@ public sealed class LoginService(
 
         return sent
             ? new LoginResult.ChallengeSent(challenge.Id, method)
-            : new LoginResult.ChallengeNotSent(challenge.Id, method, (int)ResendPause.TotalSeconds);
+            : new LoginResult.ChallengeNotSent(challenge.Id, method, (int)LoginChallenge.ResendPause.TotalSeconds);
     }
 
     private async Task<(User? User, LoginChallenge? Challenge)> LockAsync(Guid userId, Guid attemptId, CancellationToken ct)
@@ -307,16 +281,9 @@ public sealed class LoginService(
     private async Task ConsumeAsync(
         LoginChallenge challenge, ConsumedReason reason, DateTimeOffset now, ITransaction transaction, CancellationToken ct)
     {
-        challenge.ConsumedAt = now;
-        challenge.ConsumedReason = reason;
+        challenge.Consume(reason, now);
         await unitOfWork.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-    }
-
-    private static int? RetryAfter(DateTimeOffset? lastSentAt, DateTimeOffset now)
-    {
-        var remaining = lastSentAt + ResendPause - now;
-        return remaining > TimeSpan.Zero ? (int)Math.Ceiling(remaining.Value.TotalSeconds) : null;
     }
 
     private async Task<bool> TrySendAsync(string email, LoginChallenge challenge, string secret, CancellationToken ct)

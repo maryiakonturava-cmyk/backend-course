@@ -108,7 +108,7 @@ internal sealed class LookupDownUserRepository(IUserRepository inner) : IUserRep
 
     public Task<UserPhotoRow?> FindPhotoAsync(Guid id, CancellationToken ct) => throw Down;
 
-    public Task<User?> FindByEmailAsync(string normalizedEmail, CancellationToken ct) => inner.FindByEmailAsync(normalizedEmail, ct);
+    public Task<User?> FindByEmailAsync(EmailAddress email, CancellationToken ct) => inner.FindByEmailAsync(email, ct);
 
     public Task<User?> FindByIdAsync(Guid id, CancellationToken ct) => inner.FindByIdAsync(id, ct);
 

@@ -38,3 +38,13 @@ Compared with your project:
 Your intent-method repositories match the rule you have: "repositories return answers, not queries". eShopOnWeb's generic repository goes against that rule, so copy only its folder idea, not its repository style.
 
 The sample is older now. Microsoft's newer reference app is `dotnet/eShop`, which uses microservices and .NET Aspire. eShopOnWeb is still the usual example for a layered monolith like yours.
+
+### How does the project use DDD?
+
+Only the tactical patterns, added one step at a time without changing behavior or the schema. There is no separate Domain project: domain types stay in Application, which already references no other project.
+
+The first step is the `EmailAddress` value object in `Models/`. It replaces the old `EmailNormalizer` helper. Creating one trims and lowercases the value and refuses a value without `@`, so code that holds an `EmailAddress` always has a normalized email. `IUserRepository.FindByEmailAsync` takes an `EmailAddress`, so an unnormalized string cannot reach the lookup. The full format check stays at the request boundary (`[EmailAddress]` on the contracts). The resend endpoint has no such check, so it uses `TryCreate` and answers 404 as before.
+
+`User.Email` stays a `string`. Making it an `EmailAddress` with an EF value converter would not change the column, but every test that builds a `User` or filters users by email would have to change, so it waits for a separate step.
+
+The second step makes `LoginChallenge` an aggregate. Its setters and constructor are private (EF still reads and writes the columns), and the rules that lived in `LoginService` moved into it: `Start` creates a challenge, `IsExpired` checks the 10-minute lifetime, `RegisterFailedAttempt` counts OTP misses and consumes the challenge on the fifth, `Resend` replaces the secret and resets the counter, `Consume` closes it with a reason, and `RetryAfter` computes the 60-second resend pause. A consumed challenge refuses every further change. `LoginService` keeps what needs the database or other services: the row locks, the transaction, the user status, token signing, email and audit. Tests that need an old challenge age it with an SQL `UPDATE` instead of a setter.

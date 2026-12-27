@@ -71,9 +71,10 @@ internal static class AuthTestKit
     {
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var challenge = await db.LoginChallenges.SingleAsync(item => item.Id == attemptId);
-        challenge.LastSentAt -= by;
-        await db.SaveChangesAsync();
+        var lastSentAt = await db.LoginChallenges.Where(item => item.Id == attemptId).Select(item => item.LastSentAt).SingleAsync();
+        // a plain UPDATE: the aggregate has no public setter for the send time
+        await db.LoginChallenges.Where(item => item.Id == attemptId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.LastSentAt, lastSentAt - by));
     }
 
     public static string ChallengeHash(IServiceProvider services, string secret) =>

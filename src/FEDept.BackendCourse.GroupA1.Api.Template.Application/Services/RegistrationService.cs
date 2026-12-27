@@ -6,7 +6,6 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Rbac;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Security;
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Users;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -30,11 +29,12 @@ public sealed class RegistrationService(
 
     public async Task<RegisterResult> RegisterAsync(string email, string password, CancellationToken ct)
     {
-        var normalizedEmail = EmailNormalizer.Normalize(email);
+        var emailAddress = EmailAddress.Create(email);
+        var normalizedEmail = emailAddress.Value;
         var emailRef = audit.EmailRef(normalizedEmail);
         try
         {
-            var existingUser = await users.FindByEmailAsync(normalizedEmail, ct);
+            var existingUser = await users.FindByEmailAsync(emailAddress, ct);
             if (existingUser is not null)
             {
                 RegistrationAudit.RegistrationAttempt(logger, emailRef, "failure");
@@ -100,7 +100,7 @@ public sealed class RegistrationService(
             {
                 await transaction.DisposeAsync();
                 unitOfWork.DiscardChanges();
-                var conflictingUser = await users.FindByEmailAsync(normalizedEmail, ct);
+                var conflictingUser = await users.FindByEmailAsync(emailAddress, ct);
                 if (conflictingUser is null)
                 {
                     throw;
@@ -119,8 +119,13 @@ public sealed class RegistrationService(
 
     public async Task<ResendResult> ResendAsync(string email, CancellationToken ct)
     {
-        var normalizedEmail = EmailNormalizer.Normalize(email);
-        var user = await users.FindByEmailAsync(normalizedEmail, ct);
+        // resend has no [EmailAddress] check, so a value without '@' stays a plain miss
+        if (!EmailAddress.TryCreate(email, out var emailAddress))
+        {
+            return ResendResult.NotFound.Instance;
+        }
+
+        var user = await users.FindByEmailAsync(emailAddress, ct);
         if (user is null || user.Status != UserStatus.Pending)
         {
             return ResendResult.NotFound.Instance;
