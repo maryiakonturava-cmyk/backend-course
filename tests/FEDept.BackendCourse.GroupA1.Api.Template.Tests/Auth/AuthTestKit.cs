@@ -5,6 +5,7 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Application.Email;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Security;
+using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -26,6 +27,9 @@ internal static class AuthTestKit
     private static readonly Lazy<string> PasswordHash = new(() => PasswordHasher.Hash(Password));
 
     public static string NewEmail() => $"login-{Guid.NewGuid():N}@example.com";
+
+    public static TokenPair IssueAt(IServiceProvider services, Guid userId, DateTimeOffset issuedAt) =>
+        new JwtTokenService(services.GetRequiredService<IOptions<JwtOptions>>(), new FixedTimeProvider(issuedAt)).Issue(userId);
 
     public static WebApplicationFactory<Program> WithSettings(
         this RegistrationTestFactory factory,

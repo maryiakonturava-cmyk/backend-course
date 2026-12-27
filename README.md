@@ -144,8 +144,15 @@ Registration rate limits. Each endpoint has its own counter per client IP; users
 | `Registration:ResendPermitPerMinute` | `5` | `POST /auth/register/resend` requests allowed per IP per minute. |
 | `Registration:ConfirmPermitPerMinute` | `5` | `POST /auth/register/confirm` requests allowed per IP per minute. |
 
+Registration confirmation, checked at startup when `Registration:ConfirmationEnabled=true`:
+
+| Key | Meaning |
+| --- | --- |
+| `Registration:HmacKey` | HMAC key for registration OTP and magic-link secrets. At least 32 bytes and different from the four authentication keys. |
+| `Registration:MagicLinkBaseUrl` | Absolute HTTPS URL without a fragment; HTTP is allowed only in Development. Validated when `Registration:ConfirmationMethod=MagicLink`. |
+
 Cross-origin browser POSTs must send `X-CSRF-Protection: 1` and use `credentials: "include"`.
-Forwarded headers trust loopback proxies only. Add non-loopback proxy addresses to `KnownProxies` or `KnownIPNetworks`; do not clear those trust lists.
+Forwarded headers trust loopback proxies only. Behind a reverse proxy on another address (one that terminates TLS and forwards plain HTTP), list its networks in `ForwardedHeaders:KnownNetworks` as CIDR ranges, for example `ForwardedHeaders__KnownNetworks__0=10.0.0.0/8` in `.env`. Without it every client shares the proxy IP in the rate limits and failed-login lockout, and `/auth` rejects every request as plain HTTP. An invalid range stops the API at startup. Do not list networks that untrusted clients can reach.
 
 ## Profile photos
 

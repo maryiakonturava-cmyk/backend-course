@@ -1,6 +1,5 @@
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Rbac;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
 using Microsoft.Extensions.Configuration;
@@ -15,16 +14,8 @@ public static class DependencyInjection
     {
         services.AddOptions<RegistrationOptions>()
             .Bind(configuration.GetSection("Registration"))
-            .Validate(options => !options.ConfirmationEnabled || !string.IsNullOrWhiteSpace(options.HmacKey),
-                "Registration:HmacKey must be configured when confirmation is enabled.")
             .Validate(options => Enum.IsDefined(options.ConfirmationMethod),
                 "Registration:ConfirmationMethod must be Otp or MagicLink.")
-            .Validate(options => !options.ConfirmationEnabled
-                    || options.ConfirmationMethod != ChallengeMethod.MagicLink
-                    || (Uri.TryCreate(options.MagicLinkBaseUrl, UriKind.Absolute, out var baseUrl)
-                        && (baseUrl.Scheme == Uri.UriSchemeHttp || baseUrl.Scheme == Uri.UriSchemeHttps)
-                        && baseUrl.Fragment.Length == 0),
-                "Registration:MagicLinkBaseUrl must be an absolute URL without a fragment when the magic link method is enabled.")
             .Validate(options => options.RegisterPermitPerMinute > 0 && options.ResendPermitPerMinute > 0 && options.ConfirmPermitPerMinute > 0,
                 "Registration:RegisterPermitPerMinute, ResendPermitPerMinute and ConfirmPermitPerMinute must be positive.")
             .ValidateOnStart();

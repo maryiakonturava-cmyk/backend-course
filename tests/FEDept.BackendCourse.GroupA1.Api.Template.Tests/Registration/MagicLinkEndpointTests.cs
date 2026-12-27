@@ -19,7 +19,7 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Registration;
 
 public sealed class MagicLinkEndpointTests : IClassFixture<RegistrationTestFactory>, IDisposable
 {
-    private const string HmacKey = "test-magic-link-hmac-key";
+    private const string HmacKey = "test-magic-link-hmac-key-at-least-32b";
     private const string BaseUrl = "http://localhost:3000/register/confirm";
     private readonly RegistrationTestFactory _factory;
     private readonly CapturingEmailSender _emailSender = new();

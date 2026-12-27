@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Email;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
@@ -17,7 +18,7 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Registration;
 public sealed class AuditLoggingTests(RegistrationTestFactory factory) : IClassFixture<RegistrationTestFactory>
 {
     private const string Password = "audit-secret-password-84";
-    private const string HmacKey = "audit-test-hmac-key";
+    private const string HmacKey = "audit-test-registration-hmac-key-0001";
 
     [Fact]
     public async Task RegistrationCodeSendAndConfirm_LogOutcomesWithoutSecrets()
@@ -59,31 +60,33 @@ public sealed class AuditLoggingTests(RegistrationTestFactory factory) : IClassF
         using var goodConfirm = await client.PostAsJsonAsync("/auth/register/confirm", new ConfirmRequest(pendingBody.AttemptId, code));
 
         var logs = provider.Messages.ToArray();
+        string Ref(string address) => app.Services.GetRequiredService<AuthAudit>().EmailRef(address);
         Assert.Equal(HttpStatusCode.Accepted, created.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         Assert.Equal(HttpStatusCode.Accepted, pending.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, badConfirm.StatusCode);
         Assert.Equal(HttpStatusCode.OK, goodConfirm.StatusCode);
         Assert.Contains(logs, log => log.Contains("RegistrationAttempt", StringComparison.Ordinal)
-            && log.Contains("audit-taken@example.com", StringComparison.Ordinal)
+            && log.Contains(Ref("audit-taken@example.com"), StringComparison.Ordinal)
             && log.Contains("success", StringComparison.Ordinal));
         Assert.Contains(logs, log => log.Contains("RegistrationAttempt", StringComparison.Ordinal)
-            && log.Contains("audit-taken@example.com", StringComparison.Ordinal)
+            && log.Contains(Ref("audit-taken@example.com"), StringComparison.Ordinal)
             && log.Contains("failure", StringComparison.Ordinal));
         Assert.Contains(logs, log => log.Contains("RegistrationCodeSent", StringComparison.Ordinal)
-            && log.Contains("audit-confirm@example.com", StringComparison.Ordinal)
+            && log.Contains(Ref("audit-confirm@example.com"), StringComparison.Ordinal)
             && log.Contains("success", StringComparison.Ordinal));
         Assert.Contains(logs, log => log.Contains("RegistrationConfirm", StringComparison.Ordinal)
-            && log.Contains("audit-confirm@example.com", StringComparison.Ordinal)
+            && log.Contains(Ref("audit-confirm@example.com"), StringComparison.Ordinal)
             && log.Contains("failure", StringComparison.Ordinal));
         Assert.Contains(logs, log => log.Contains("RegistrationConfirm", StringComparison.Ordinal)
-            && log.Contains("audit-confirm@example.com", StringComparison.Ordinal)
+            && log.Contains(Ref("audit-confirm@example.com"), StringComparison.Ordinal)
             && log.Contains("success", StringComparison.Ordinal));
         Assert.All(logs, log =>
         {
             Assert.DoesNotContain(Password, log, StringComparison.Ordinal);
             Assert.DoesNotContain(code, log, StringComparison.Ordinal);
             Assert.DoesNotContain(HmacKey, log, StringComparison.Ordinal);
+            Assert.DoesNotContain("@example.com", log, StringComparison.Ordinal);
             Assert.DoesNotContain("password_hash", log, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("secret_hash", log, StringComparison.OrdinalIgnoreCase);
         });
@@ -127,14 +130,15 @@ public sealed class AuditLoggingTests(RegistrationTestFactory factory) : IClassF
         using var confirm = await client.PostAsJsonAsync("/auth/register/confirm", new { token });
 
         var logs = provider.Messages.ToArray();
+        string Ref(string address) => app.Services.GetRequiredService<AuthAudit>().EmailRef(address);
         Assert.Equal(HttpStatusCode.Accepted, pending.StatusCode);
         Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
         Assert.Contains(logs, log => log.Contains("RegistrationCodeSent", StringComparison.Ordinal)
-            && log.Contains(email, StringComparison.Ordinal)
+            && log.Contains(Ref(email), StringComparison.Ordinal)
             && log.Contains("Method=magic_link", StringComparison.Ordinal)
             && log.Contains("success", StringComparison.Ordinal));
         Assert.Contains(logs, log => log.Contains("RegistrationConfirm", StringComparison.Ordinal)
-            && log.Contains(email, StringComparison.Ordinal)
+            && log.Contains(Ref(email), StringComparison.Ordinal)
             && log.Contains("success", StringComparison.Ordinal));
         Assert.All(logs, log =>
         {
@@ -142,6 +146,7 @@ public sealed class AuditLoggingTests(RegistrationTestFactory factory) : IClassF
             Assert.DoesNotContain(link, log, StringComparison.Ordinal);
             Assert.DoesNotContain(Password, log, StringComparison.Ordinal);
             Assert.DoesNotContain(HmacKey, log, StringComparison.Ordinal);
+            Assert.DoesNotContain("@example.com", log, StringComparison.Ordinal);
         });
     }
 

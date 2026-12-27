@@ -12,6 +12,7 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
@@ -31,6 +32,21 @@ public static class DependencyInjection
             .Validate(options => PublicApiOptions.IsValid(options.BaseUrl),
                 $"{PublicApiOptions.Key} must be an absolute https URL without a query or fragment.")
             .ValidateOnStart();
+
+        services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            foreach (var value in configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [])
+            {
+                if (!System.Net.IPNetwork.TryParse(value, out var network))
+                {
+                    throw new InvalidOperationException(
+                        $"ForwardedHeaders:KnownNetworks contains '{value}', which is not a CIDR range such as 10.0.0.0/8.");
+                }
+
+                options.KnownIPNetworks.Add(network);
+            }
+        });
 
         services.AddRateLimiter(options =>
         {

@@ -1,5 +1,4 @@
 using System.Net;
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Rbac;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
@@ -35,7 +34,7 @@ public sealed class AccessOrderTests(RegistrationTestFactory factory) : IClassFi
         var user = await CreateUserWithRolesAsync(factory.Services, RbacCatalog.UserRole);
         using var app = factory.WithTestControllers();
         using var client = AuthTestKit.CreateClient(app);
-        var token = factory.Services.GetRequiredService<ITokenService>().Issue(user.Id, DateTimeOffset.UtcNow.AddMinutes(-16)).AccessToken;
+        var token = AuthTestKit.IssueAt(factory.Services, user.Id, DateTimeOffset.UtcNow.AddMinutes(-16)).AccessToken;
 
         using var response = await PostAsync(client, $"/test/rbac/users/{user.Id}", $"access_token={token}", ForeignOrigin);
 

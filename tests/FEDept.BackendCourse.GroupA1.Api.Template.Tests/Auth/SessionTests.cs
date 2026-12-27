@@ -99,7 +99,7 @@ public sealed class SessionTests(RegistrationTestFactory factory) : IClassFixtur
         using var app = WithProtectedRoute();
         using var client = CreateClient(app);
         var userId = await CreateUserAsync(app.Services, NewEmail());
-        var expired = app.Services.GetRequiredService<ITokenService>().Issue(userId, DateTimeOffset.UtcNow.AddMinutes(-16));
+        var expired = AuthTestKit.IssueAt(app.Services, userId, DateTimeOffset.UtcNow.AddMinutes(-16));
 
         using var response = await GetProtectedAsync(client, $"access_token={expired.AccessToken}");
 
@@ -206,7 +206,7 @@ public sealed class SessionTests(RegistrationTestFactory factory) : IClassFixtur
     {
         using var client = CreateClient(factory);
         var userId = await CreateUserAsync(factory.Services, NewEmail());
-        var expired = factory.Services.GetRequiredService<ITokenService>().Issue(userId, DateTimeOffset.UtcNow.AddDays(-31));
+        var expired = AuthTestKit.IssueAt(factory.Services, userId, DateTimeOffset.UtcNow.AddDays(-31));
 
         using var response = await PostWithCookieAsync(client, "/auth/refresh", $"refresh_token={expired.RefreshToken}");
 

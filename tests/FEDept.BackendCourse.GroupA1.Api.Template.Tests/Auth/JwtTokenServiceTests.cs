@@ -20,6 +20,9 @@ public sealed class JwtTokenServiceTests
 
     private readonly JwtTokenService _service = new(Microsoft.Extensions.Options.Options.Create(Options), TimeProvider.System);
 
+    private static TokenPair IssueAt(Guid userId, DateTimeOffset issuedAt) =>
+        new JwtTokenService(Microsoft.Extensions.Options.Options.Create(Options), new FixedTimeProvider(issuedAt)).Issue(userId);
+
     [Fact]
     public async Task Issue_ProducesAccessAndRefreshThatValidateForTheirOwnUse()
     {
@@ -36,7 +39,7 @@ public sealed class JwtTokenServiceTests
     {
         var issuedAt = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
-        var pair = _service.Issue(Guid.NewGuid(), issuedAt);
+        var pair = IssueAt(Guid.NewGuid(), issuedAt);
 
         var access = new JsonWebToken(pair.AccessToken);
         var refresh = new JsonWebToken(pair.RefreshToken);
@@ -71,7 +74,7 @@ public sealed class JwtTokenServiceTests
     [Fact]
     public async Task Validate_Expired_ReturnsExpired()
     {
-        var pair = _service.Issue(Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(-16));
+        var pair = IssueAt(Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(-16));
 
         Assert.Equal(new TokenValidation.Fail("expired"), await _service.ValidateAsync(pair.AccessToken, TokenUse.Access));
     }
@@ -79,7 +82,7 @@ public sealed class JwtTokenServiceTests
     [Fact]
     public async Task Validate_BeyondClockSkew_ReturnsExpired()
     {
-        var pair = _service.Issue(Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(-15).AddSeconds(-40));
+        var pair = IssueAt(Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(-15).AddSeconds(-40));
 
         Assert.Equal(new TokenValidation.Fail("expired"), await _service.ValidateAsync(pair.AccessToken, TokenUse.Access));
     }
@@ -88,7 +91,7 @@ public sealed class JwtTokenServiceTests
     public async Task Validate_WithinClockSkew_IsAccepted()
     {
         var userId = Guid.NewGuid();
-        var pair = _service.Issue(userId, DateTimeOffset.UtcNow.AddMinutes(-15).AddSeconds(-20));
+        var pair = IssueAt(userId, DateTimeOffset.UtcNow.AddMinutes(-15).AddSeconds(-20));
 
         Assert.Equal(new TokenValidation.Ok(userId), await _service.ValidateAsync(pair.AccessToken, TokenUse.Access));
     }

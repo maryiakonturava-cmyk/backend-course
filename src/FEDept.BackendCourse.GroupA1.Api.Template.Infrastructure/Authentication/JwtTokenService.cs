@@ -16,10 +16,9 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider t
     // no implicit nbf/iat/exp: the contract fixes the claim set
     private static readonly JsonWebTokenHandler Handler = new() { SetDefaultTimesOnTokenCreation = false };
 
-    public TokenPair Issue(Guid userId) => Issue(userId, timeProvider.GetUtcNow());
-
-    public TokenPair Issue(Guid userId, DateTimeOffset issuedAt)
+    public TokenPair Issue(Guid userId)
     {
+        var issuedAt = timeProvider.GetUtcNow();
         try
         {
             return new TokenPair(Create(userId, TokenUse.Access, issuedAt), Create(userId, TokenUse.Refresh, issuedAt));

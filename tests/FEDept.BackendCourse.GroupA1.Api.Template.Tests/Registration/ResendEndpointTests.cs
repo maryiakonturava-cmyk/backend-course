@@ -17,7 +17,7 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Registration;
 
 public sealed class ResendEndpointTests : IClassFixture<RegistrationTestFactory>, IDisposable
 {
-    private const string HmacKey = "test-registration-hmac-key";
+    private const string HmacKey = "test-registration-hmac-key-at-least-32b";
     private readonly RegistrationTestFactory _factory;
     private readonly HttpClient _client;
     private readonly CapturingEmailSender _emailSender = new();
