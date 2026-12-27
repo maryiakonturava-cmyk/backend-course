@@ -16,9 +16,6 @@ using Xunit;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Registration;
 
-// В ITransaction нет RollbackAsync: откат держится на том, что dispose без CommitAsync откатывает транзакцию.
-// Первый тест проверяет это поведение напрямую. Второй — ветку catch (UniqueConstraintViolationException)
-// в RegistrationService.RegisterAsync, где транзакцию закрывают dispose'ом без commit.
 public sealed class TransactionRollbackTests(RegistrationTestFactory factory) : IClassFixture<RegistrationTestFactory>
 {
     [Fact]
@@ -34,20 +31,13 @@ public sealed class TransactionRollbackTests(RegistrationTestFactory factory) : 
             scope.ServiceProvider.GetRequiredService<IUserRepository>().Add(user);
             await unitOfWork.SaveChangesAsync(CancellationToken.None);
 
-            // INSERT действительно ушёл в базу: внутри транзакции строка видна. Без этой проверки тест прошёл бы,
-            // даже если бы SaveChanges ничего не записал.
             Assert.True(await db.Users.AnyAsync(item => item.Id == user.Id));
 
-            // CommitAsync намеренно не вызываем.
             await transaction.DisposeAsync();
 
-            // Проверяем на том же контексте и соединении. Если бы dispose не откатил транзакцию, она осталась бы
-            // открытой и строка была бы видна здесь. Проверка из нового scope этого не ловит: там откат случился бы
-            // и без нас, когда закрытие контекста вернёт соединение в пул.
             Assert.False(await db.Users.AnyAsync(item => item.Id == user.Id));
         }
 
-        // Новый scope — новый AppDbContext и соединение из пула: видно только то, что зафиксировано в базе.
         using var checkScope = factory.Services.CreateScope();
         var checkDb = checkScope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.False(await checkDb.Users.AnyAsync(item => item.Id == user.Id));
@@ -82,13 +72,8 @@ public sealed class TransactionRollbackTests(RegistrationTestFactory factory) : 
 
         using var response = await client.PostAsJsonAsync("/auth/register", new RegisterRequest(email, "abc12345"));
 
-        // Предпроверка «не нашла» пользователя, INSERT упал на уникальности, сервис попал в catch и ответил 409.
-        // Параллельный тест в RegisterEndpointTests доходит до этой ветки только при удачном тайминге, этот — всегда.
-        // Сам откат здесь не проверяется: при ошибке SaveChanges внутри транзакции EF откатывается к своему
-        // savepoint, транзакция остаётся рабочей, и ветка отвечает 409 даже без dispose. Откат проверяет тест выше.
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
 
-        // В базе остался только исходный пользователь, его данные не тронуты.
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -98,7 +83,6 @@ public sealed class TransactionRollbackTests(RegistrationTestFactory factory) : 
             Assert.Equal(existing.PasswordHash, single.PasswordHash);
         }
 
-        // После конфликта приложение работает дальше: обычная регистрация проходит.
         using var next = await client.PostAsJsonAsync(
             "/auth/register", new RegisterRequest($"after-race-{Guid.NewGuid():N}@example.com", "abc12345"));
         Assert.Equal(HttpStatusCode.Created, next.StatusCode);
@@ -118,9 +102,6 @@ public sealed class TransactionRollbackTests(RegistrationTestFactory factory) : 
         };
     }
 
-    // Имитирует гонку двух регистраций без подбора таймингов: в пределах запроса (repository scoped) первый
-    // FindByEmailAsync — предпроверка в RegisterAsync — отвечает «нет такого пользователя», хотя он уже в базе.
-    // Все остальные вызовы идут в настоящий репозиторий.
     private sealed class PreCheckMissesUserRepository(IUserRepository inner) : IUserRepository
     {
         private bool _preCheckDone;

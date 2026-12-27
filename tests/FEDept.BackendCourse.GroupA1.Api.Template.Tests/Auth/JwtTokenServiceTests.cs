@@ -20,7 +20,6 @@ public sealed class JwtTokenServiceTests
 
     private readonly JwtTokenService _service = new(Microsoft.Extensions.Options.Options.Create(Options), TimeProvider.System);
 
-    // Токены «из прошлого»: тот же сервис, но с часами, остановленными на issuedAt (вместо удалённой перегрузки Issue).
     private static TokenPair IssueAt(Guid userId, DateTimeOffset issuedAt) =>
         new JwtTokenService(Microsoft.Extensions.Options.Options.Create(Options), new FixedTimeProvider(issuedAt)).Issue(userId);
 

@@ -135,7 +135,6 @@ public sealed class AuthConfigurationTests
     private static IEnumerable<string> RegistrationErrors(RegistrationOptions registration, bool isDevelopment = false) =>
         AuthConfigurationValidator.RegistrationErrors(registration, Jwt(KeyA, KeyB), Login(KeyC, KeyD), isDevelopment);
 
-    // Ключ регистрации подчиняется тем же правилам, что ключи входа: не короче 32 байт и не совпадает с ними.
     [Theory]
     [InlineData("abc", "Registration:HmacKey must be at least")]
     [InlineData("cccccccccccccccccccccccccccccccc", "Registration:HmacKey must differ")]
@@ -146,14 +145,12 @@ public sealed class AuthConfigurationTests
         Assert.Contains(errors, error => error.StartsWith(expectedError, StringComparison.Ordinal));
     }
 
-    // Без подтверждения ключ не используется, поэтому и не проверяется.
     [Fact]
     public void RegistrationErrors_ConfirmationDisabled_ReturnsNone()
     {
         Assert.Empty(RegistrationErrors(new RegistrationOptions { ConfirmationEnabled = false, HmacKey = "" }));
     }
 
-    // Ссылка подтверждения регистрации: как и ссылка входа, http разрешён только в Development.
     [Theory]
     [InlineData("http://app.example.com/register/confirm", false, false)]
     [InlineData("http://localhost:3000/register/confirm", true, true)]
@@ -204,7 +201,6 @@ public sealed class AuthConfigurationStartupTests(RegistrationTestFactory factor
         Assert.Contains("Jwt:RefreshSecret", exception.ToString(), StringComparison.Ordinal);
     }
 
-    // Сеть прокси из конфигурации должна попасть в список доверенных, иначе за прокси все клиенты делят один IP.
     [Fact]
     public void ForwardedHeaders_KnownNetworksFromConfiguration_AreTrusted()
     {
@@ -221,7 +217,6 @@ public sealed class AuthConfigurationStartupTests(RegistrationTestFactory factor
         Assert.Equal(ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto, options.ForwardedHeaders);
     }
 
-    // Опечатка в адресе прокси останавливает запуск и называет ключ настройки.
     [Fact]
     public void Startup_WithInvalidKnownNetwork_Fails()
     {

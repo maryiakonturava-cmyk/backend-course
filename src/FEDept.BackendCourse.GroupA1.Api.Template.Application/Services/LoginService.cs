@@ -210,7 +210,6 @@ public sealed class LoginService(
             }
 
             // an expired TTL does not block resend; the new send restarts it
-            // общий генератор с регистрацией (Security/ChallengeSecretGenerator)
             secret = ChallengeSecretGenerator.Generate(challenge.Method);
             challenge.SecretHash = Hasher.Hash(secret);
             challenge.LastSentAt = now;
@@ -242,7 +241,6 @@ public sealed class LoginService(
         }
 
         var method = options.Value.ConfirmationMethod;
-        // общий генератор с регистрацией (Security/ChallengeSecretGenerator)
         var secret = ChallengeSecretGenerator.Generate(method);
         LoginChallenge challenge;
         string email;

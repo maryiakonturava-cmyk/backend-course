@@ -14,9 +14,6 @@ public static class DependencyInjection
     {
         services.AddOptions<RegistrationOptions>()
             .Bind(configuration.GetSection("Registration"))
-            // Registration:HmacKey и Registration:MagicLinkBaseUrl проверяет AuthConfigurationValidator в Api:
-            // длина ключа, отличие от остальных ключей и https вне Development требуют соседних секций и окружения.
-            // Здесь остаются проверки, которым хватает одной секции Registration.
             .Validate(options => Enum.IsDefined(options.ConfirmationMethod),
                 "Registration:ConfirmationMethod must be Otp or MagicLink.")
             .Validate(options => options.RegisterPermitPerMinute > 0 && options.ResendPermitPerMinute > 0 && options.ConfirmPermitPerMinute > 0,

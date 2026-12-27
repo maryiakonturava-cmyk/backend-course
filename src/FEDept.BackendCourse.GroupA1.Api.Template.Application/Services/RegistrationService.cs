@@ -26,14 +26,11 @@ public sealed class RegistrationService(
     public static readonly TimeSpan ChallengeLifetime = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan ResendPause = TimeSpan.FromSeconds(60);
 
-    // Сколько неверных кодов допускается на один challenge. Раньше число 5 было записано в двух местах метода
-    // ConfirmOtpAsync; именованная константа не даёт им разойтись.
     public const int MaxOtpAttempts = 5;
 
     public async Task<RegisterResult> RegisterAsync(string email, string password, CancellationToken ct)
     {
         var normalizedEmail = EmailNormalizer.Normalize(email);
-        // В аудит идёт HMAC-отпечаток адреса, а не сам адрес (см. RegistrationAudit).
         var emailRef = audit.EmailRef(normalizedEmail);
         try
         {
@@ -101,8 +98,6 @@ public sealed class RegistrationService(
             }
             catch (UniqueConstraintViolationException)
             {
-                // Отдельный RollbackAsync не нужен: dispose транзакции без commit сам её откатывает (см. ITransaction).
-                // Транзакцию закрываем здесь, до повторного запроса ниже, а не в конце блока await using.
                 await transaction.DisposeAsync();
                 unitOfWork.DiscardChanges();
                 var conflictingUser = await users.FindByEmailAsync(normalizedEmail, ct);
@@ -199,9 +194,6 @@ public sealed class RegistrationService(
 
             if (!new SecretHasher(options.Value.HmacKey).Matches(code, challenge.SecretHash))
             {
-                // Раньше здесь были две почти одинаковые ветки (save, commit, audit, return), различавшиеся только
-                // строкой ConsumedAt = now. Теперь различие — одно условие, а общий хвост записан один раз.
-                // Последний допустимый промах закрывает challenge; следующий ввод получит Exhausted (проверка выше).
                 challenge.Attempts++;
                 if (challenge.Attempts >= MaxOtpAttempts)
                 {
@@ -274,7 +266,6 @@ public sealed class RegistrationService(
 
     private async Task SendSecretAsync(string email, ChallengeMethod method, string secret, CancellationToken ct)
     {
-        // Сам адрес нужен только для отправки письма; в аудит уходит его отпечаток.
         var emailRef = audit.EmailRef(email);
         try
         {

@@ -60,7 +60,6 @@ public sealed class AuditLoggingTests(RegistrationTestFactory factory) : IClassF
         using var goodConfirm = await client.PostAsJsonAsync("/auth/register/confirm", new ConfirmRequest(pendingBody.AttemptId, code));
 
         var logs = provider.Messages.ToArray();
-        // В логе регистрации ожидаем HMAC-отпечаток адреса (тот же, что считает AuthAudit), а не сам адрес.
         string Ref(string address) => app.Services.GetRequiredService<AuthAudit>().EmailRef(address);
         Assert.Equal(HttpStatusCode.Accepted, created.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
@@ -87,7 +86,6 @@ public sealed class AuditLoggingTests(RegistrationTestFactory factory) : IClassF
             Assert.DoesNotContain(Password, log, StringComparison.Ordinal);
             Assert.DoesNotContain(code, log, StringComparison.Ordinal);
             Assert.DoesNotContain(HmacKey, log, StringComparison.Ordinal);
-            // Открытый email не должен попадать ни в одну строку лога.
             Assert.DoesNotContain("@example.com", log, StringComparison.Ordinal);
             Assert.DoesNotContain("password_hash", log, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("secret_hash", log, StringComparison.OrdinalIgnoreCase);
@@ -132,7 +130,6 @@ public sealed class AuditLoggingTests(RegistrationTestFactory factory) : IClassF
         using var confirm = await client.PostAsJsonAsync("/auth/register/confirm", new { token });
 
         var logs = provider.Messages.ToArray();
-        // В логе регистрации ожидаем HMAC-отпечаток адреса (тот же, что считает AuthAudit), а не сам адрес.
         string Ref(string address) => app.Services.GetRequiredService<AuthAudit>().EmailRef(address);
         Assert.Equal(HttpStatusCode.Accepted, pending.StatusCode);
         Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
@@ -149,7 +146,6 @@ public sealed class AuditLoggingTests(RegistrationTestFactory factory) : IClassF
             Assert.DoesNotContain(link, log, StringComparison.Ordinal);
             Assert.DoesNotContain(Password, log, StringComparison.Ordinal);
             Assert.DoesNotContain(HmacKey, log, StringComparison.Ordinal);
-            // Открытый email не должен попадать ни в одну строку лога.
             Assert.DoesNotContain("@example.com", log, StringComparison.Ordinal);
         });
     }

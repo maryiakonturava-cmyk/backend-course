@@ -44,8 +44,6 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseExceptionHandler(new ExceptionHandlerOptions { SuppressDiagnosticsCallback = _ => false });
-// Без аргументов: middleware берёт ForwardedHeadersOptions из DI, где AddApi добавляет доверенные прокси
-// из ForwardedHeaders:KnownNetworks (подробности — в DependencyInjection.cs).
 app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
 {

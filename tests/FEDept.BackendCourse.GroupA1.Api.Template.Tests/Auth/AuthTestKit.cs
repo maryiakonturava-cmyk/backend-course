@@ -28,9 +28,6 @@ internal static class AuthTestKit
 
     public static string NewEmail() => $"login-{Guid.NewGuid():N}@example.com";
 
-    // Пара токенов, выпущенная так, будто сейчас issuedAt: так тесты получают просроченные токены. Раньше для этого
-    // в ITokenService была перегрузка Issue(userId, issuedAt), которую вызывали только тесты. Теперь время
-    // подменяется через TimeProvider, а ключи и issuer/audience берутся из настроек тестового приложения.
     public static TokenPair IssueAt(IServiceProvider services, Guid userId, DateTimeOffset issuedAt) =>
         new JwtTokenService(services.GetRequiredService<IOptions<JwtOptions>>(), new FixedTimeProvider(issuedAt)).Issue(userId);
 

@@ -18,7 +18,6 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider t
 
     public TokenPair Issue(Guid userId)
     {
-        // Одно чтение часов на пару: у access и refresh одинаковый iat.
         var issuedAt = timeProvider.GetUtcNow();
         try
         {
