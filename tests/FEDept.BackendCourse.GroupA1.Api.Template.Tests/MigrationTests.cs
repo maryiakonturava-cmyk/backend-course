@@ -1,3 +1,4 @@
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -113,6 +114,6 @@ public sealed class MigrationTests(RegistrationTestFactory factory) : IClassFixt
     private static Role NewRole(string name)
     {
         var now = DateTimeOffset.UtcNow;
-        return new Role { Id = Guid.NewGuid(), Name = name, CreatedAt = now, UpdatedAt = now };
+        return Role.Create(RbacName.Create(name), null, now);
     }
 }

@@ -52,7 +52,7 @@ internal static class RbacTestKit
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var now = DateTimeOffset.UtcNow;
         var name = UniqueName("role");
-        db.Roles.Add(new Role { Id = Guid.NewGuid(), Name = name, CreatedAt = now, UpdatedAt = now });
+        db.Roles.Add(Role.Create(RbacName.Create(name), null, now));
         await db.SaveChangesAsync();
         return name;
     }

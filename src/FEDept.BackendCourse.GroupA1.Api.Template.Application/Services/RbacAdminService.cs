@@ -35,16 +35,7 @@ public sealed class RbacAdminService(
 
         return ChangeAsync(actorUserId, operation, RoleEntity, null, RbacConflict.NameTaken, role => role.Id, _ =>
         {
-            var now = timeProvider.GetUtcNow();
-            var normalized = RbacName.Create(name).Value;
-            var role = new Role
-            {
-                Id = Guid.NewGuid(),
-                Name = normalized,
-                Description = RbacNames.NormalizeDescription(description),
-                CreatedAt = now,
-                UpdatedAt = now
-            };
+            var role = Role.Create(RbacName.Create(name), description, timeProvider.GetUtcNow());
             roles.Add(role);
             return Task.FromResult<RbacResult<RoleDetails>>(new RbacResult<RoleDetails>.Ok(ToDetails(role)));
         }, ct);
@@ -65,10 +56,7 @@ public sealed class RbacAdminService(
                 return RbacResult<RoleDetails>.NotFound.Instance;
             }
 
-            var normalized = RbacName.Create(name).Value;
-            role.Name = normalized;
-            role.Description = RbacNames.NormalizeDescription(description);
-            role.UpdatedAt = timeProvider.GetUtcNow();
+            role.Change(RbacName.Create(name), description, timeProvider.GetUtcNow());
             return new RbacResult<RoleDetails>.Ok(ToDetails(role));
         }, ct);
     }
