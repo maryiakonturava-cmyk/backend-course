@@ -160,7 +160,7 @@ public sealed class AuthorizationAuditTests(RegistrationTestFactory factory) : I
                 var other = tokens.Issue(Guid.NewGuid()).AccessToken;
                 return valid[..valid.LastIndexOf('.')] + other[other.LastIndexOf('.')..];
             case "expired":
-                return tokens.Issue(userId, DateTimeOffset.UtcNow.AddMinutes(-16)).AccessToken;
+                return AuthTestKit.IssueAt(factory.Services, userId, DateTimeOffset.UtcNow.AddMinutes(-16)).AccessToken;
             case "claims":
                 return SignWithAccessKey(userId, "another-audience", "access");
             case "token_use":

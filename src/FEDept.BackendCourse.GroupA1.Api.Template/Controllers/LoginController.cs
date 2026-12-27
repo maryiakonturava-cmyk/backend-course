@@ -19,7 +19,7 @@ public sealed class LoginController(ILoginService loginService, AuthCookies cook
     [HttpPost("login")]
     [EnableRateLimiting("login")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(typeof(LoginChallengeResponse), StatusCodes.Status202Accepted)]
+    [ProducesResponseType(typeof(ConfirmationRequiredResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
@@ -33,7 +33,7 @@ public sealed class LoginController(ILoginService loginService, AuthCookies cook
         return result switch
         {
             LoginResult.SignedIn signedIn => SignedIn(signedIn.Tokens),
-            LoginResult.ChallengeSent sent => Accepted(new LoginChallengeResponse(
+            LoginResult.ChallengeSent sent => Accepted(new ConfirmationRequiredResponse(
                 true, sent.Method.ToContractName(), sent.AttemptId,
                 (int)LoginService.ChallengeLifetime.TotalSeconds, (int)LoginService.ResendPause.TotalSeconds)),
             LoginResult.ChallengeNotSent notSent => StatusCode(StatusCodes.Status503ServiceUnavailable,

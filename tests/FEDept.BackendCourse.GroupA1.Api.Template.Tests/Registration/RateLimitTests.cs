@@ -49,7 +49,7 @@ public sealed class RateLimitTests(RegistrationTestFactory factory) : IClassFixt
                 {
                     ["Registration:ResendPermitPerMinute"] = "2",
                     ["Registration:ConfirmationEnabled"] = "true",
-                    ["Registration:HmacKey"] = "test-key"
+                    ["Registration:HmacKey"] = "test-registration-key-at-least-32-bytes"
                 })));
         using var client = app.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -105,7 +105,7 @@ public sealed class RateLimitTests(RegistrationTestFactory factory) : IClassFixt
                 {
                     ["Registration:ConfirmPermitPerMinute"] = "2",
                     ["Registration:ConfirmationEnabled"] = "true",
-                    ["Registration:HmacKey"] = "test-key"
+                    ["Registration:HmacKey"] = "test-registration-key-at-least-32-bytes"
                 })));
         using var client = app.CreateClient(new WebApplicationFactoryClientOptions
         {

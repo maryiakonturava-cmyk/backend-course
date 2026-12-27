@@ -19,21 +19,28 @@ public sealed class RegistrationService(
     IUserRoleRepository userRoles,
     IOptions<RegistrationOptions> options,
     IEmailSender emailSender,
+    AuthAudit audit,
     ILogger<RegistrationService> logger,
     TimeProvider timeProvider) : IRegistrationService
 {
     public static readonly TimeSpan ChallengeLifetime = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan ResendPause = TimeSpan.FromSeconds(60);
 
+    // Сколько неверных кодов допускается на один challenge. Раньше число 5 было записано в двух местах метода
+    // ConfirmOtpAsync; именованная константа не даёт им разойтись.
+    public const int MaxOtpAttempts = 5;
+
     public async Task<RegisterResult> RegisterAsync(string email, string password, CancellationToken ct)
     {
         var normalizedEmail = EmailNormalizer.Normalize(email);
+        // В аудит идёт HMAC-отпечаток адреса, а не сам адрес (см. RegistrationAudit).
+        var emailRef = audit.EmailRef(normalizedEmail);
         try
         {
             var existingUser = await users.FindByEmailAsync(normalizedEmail, ct);
             if (existingUser is not null)
             {
-                RegistrationAudit.RegistrationAttempt(logger, normalizedEmail, "failure");
+                RegistrationAudit.RegistrationAttempt(logger, emailRef, "failure");
                 return RegisterResult.Conflict.Instance;
             }
 
@@ -49,7 +56,7 @@ public sealed class RegistrationService(
                 UpdatedAt = now
             };
             var method = options.Value.ConfirmationMethod;
-            var secret = confirmationEnabled ? GenerateSecret(method) : null;
+            var secret = confirmationEnabled ? ChallengeSecretGenerator.Generate(method) : null;
             var challenge = confirmationEnabled
                 ? new RegistrationChallenge
                 {
@@ -85,16 +92,17 @@ public sealed class RegistrationService(
                 if (secret is not null)
                 {
                     await SendSecretAsync(normalizedEmail, method, secret, ct);
-                    RegistrationAudit.RegistrationAttempt(logger, normalizedEmail, "success");
+                    RegistrationAudit.RegistrationAttempt(logger, emailRef, "success");
                     return new RegisterResult.ConfirmationRequired(challenge!.Id, method);
                 }
 
-                RegistrationAudit.RegistrationAttempt(logger, normalizedEmail, "success");
+                RegistrationAudit.RegistrationAttempt(logger, emailRef, "success");
                 return new RegisterResult.Active(user.Id, user.Email);
             }
             catch (UniqueConstraintViolationException)
             {
-                await transaction.RollbackAsync(ct);
+                // Отдельный RollbackAsync не нужен: dispose транзакции без commit сам её откатывает (см. ITransaction).
+                // Транзакцию закрываем здесь, до повторного запроса ниже, а не в конце блока await using.
                 await transaction.DisposeAsync();
                 unitOfWork.DiscardChanges();
                 var conflictingUser = await users.FindByEmailAsync(normalizedEmail, ct);
@@ -103,13 +111,13 @@ public sealed class RegistrationService(
                     throw;
                 }
 
-                RegistrationAudit.RegistrationAttempt(logger, normalizedEmail, "failure");
+                RegistrationAudit.RegistrationAttempt(logger, emailRef, "failure");
                 return RegisterResult.Conflict.Instance;
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            RegistrationAudit.RegistrationAttempt(logger, normalizedEmail, "failure");
+            RegistrationAudit.RegistrationAttempt(logger, emailRef, "failure");
             throw;
         }
     }
@@ -136,7 +144,7 @@ public sealed class RegistrationService(
             return ResendResult.TooSoon.Instance;
         }
 
-        var secret = GenerateSecret(challenge.Method);
+        var secret = ChallengeSecretGenerator.Generate(challenge.Method);
         challenge.SecretHash = new SecretHasher(options.Value.HmacKey).Hash(secret);
         challenge.ExpiresAt = now + ChallengeLifetime;
         challenge.Attempts = 0;
@@ -151,59 +159,58 @@ public sealed class RegistrationService(
 
     public async Task<ConfirmResult> ConfirmOtpAsync(Guid attemptId, string code, CancellationToken ct)
     {
-        string? normalizedEmail = null;
+        string? emailRef = null;
         try
         {
             await using var transaction = await unitOfWork.BeginTransactionAsync(ct);
             var challenge = await challenges.LockByIdAsync(attemptId, ct);
             if (challenge is null)
             {
-                RegistrationAudit.RegistrationConfirm(logger, normalizedEmail, "failure");
+                RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
                 return ConfirmResult.Invalid.Instance;
             }
 
             var user = await users.FindByIdAsync(challenge.UserId, ct);
-            normalizedEmail = user?.Email;
+            emailRef = user is null ? null : audit.EmailRef(user.Email);
             if (user is null || challenge.Method != ChallengeMethod.Otp)
             {
-                RegistrationAudit.RegistrationConfirm(logger, normalizedEmail, "failure");
+                RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
                 return ConfirmResult.Invalid.Instance;
             }
 
-            if (challenge.Attempts >= 5)
+            if (challenge.Attempts >= MaxOtpAttempts)
             {
-                RegistrationAudit.RegistrationConfirm(logger, normalizedEmail, "failure");
+                RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
                 return ConfirmResult.Exhausted.Instance;
             }
 
             if (challenge.ConsumedAt is not null)
             {
-                RegistrationAudit.RegistrationConfirm(logger, normalizedEmail, "failure");
+                RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
                 return ConfirmResult.Invalid.Instance;
             }
 
             var now = timeProvider.GetUtcNow();
             if (challenge.ExpiresAt <= now)
             {
-                RegistrationAudit.RegistrationConfirm(logger, normalizedEmail, "failure");
+                RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
                 return ConfirmResult.Invalid.Instance;
             }
 
             if (!new SecretHasher(options.Value.HmacKey).Matches(code, challenge.SecretHash))
             {
+                // Раньше здесь были две почти одинаковые ветки (save, commit, audit, return), различавшиеся только
+                // строкой ConsumedAt = now. Теперь различие — одно условие, а общий хвост записан один раз.
+                // Последний допустимый промах закрывает challenge; следующий ввод получит Exhausted (проверка выше).
                 challenge.Attempts++;
-                if (challenge.Attempts >= 5)
+                if (challenge.Attempts >= MaxOtpAttempts)
                 {
                     challenge.ConsumedAt = now;
-                    await unitOfWork.SaveChangesAsync(ct);
-                    await transaction.CommitAsync(ct);
-                    RegistrationAudit.RegistrationConfirm(logger, normalizedEmail, "failure");
-                    return ConfirmResult.Invalid.Instance;
                 }
 
                 await unitOfWork.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
-                RegistrationAudit.RegistrationConfirm(logger, normalizedEmail, "failure");
+                RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
                 return ConfirmResult.Invalid.Instance;
             }
 
@@ -211,25 +218,25 @@ public sealed class RegistrationService(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            RegistrationAudit.RegistrationConfirm(logger, normalizedEmail, "failure");
+            RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
             throw;
         }
     }
 
     public async Task<ConfirmResult> ConfirmTokenAsync(string token, CancellationToken ct)
     {
-        string? normalizedEmail = null;
+        string? emailRef = null;
         try
         {
             var secretHash = new SecretHasher(options.Value.HmacKey).Hash(token);
             await using var transaction = await unitOfWork.BeginTransactionAsync(ct);
             var challenge = await challenges.LockMagicLinkBySecretHashAsync(secretHash, ct);
             var user = challenge is null ? null : await users.FindByIdAsync(challenge.UserId, ct);
-            normalizedEmail = user?.Email;
+            emailRef = user is null ? null : audit.EmailRef(user.Email);
             var now = timeProvider.GetUtcNow();
             if (challenge is null || user is null || challenge.ConsumedAt is not null || challenge.ExpiresAt <= now)
             {
-                RegistrationAudit.RegistrationConfirm(logger, normalizedEmail, "failure");
+                RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
                 return ConfirmResult.Invalid.Instance;
             }
 
@@ -237,7 +244,7 @@ public sealed class RegistrationService(
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            RegistrationAudit.RegistrationConfirm(logger, normalizedEmail, "failure");
+            RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
             throw;
         }
     }
@@ -247,7 +254,7 @@ public sealed class RegistrationService(
     {
         if (!await users.TryActivateAsync(user.Id, now, ct))
         {
-            RegistrationAudit.RegistrationConfirm(logger, user.Email, "failure");
+            RegistrationAudit.RegistrationConfirm(logger, audit.EmailRef(user.Email), "failure");
             return ConfirmResult.Invalid.Instance;
         }
 
@@ -258,18 +265,17 @@ public sealed class RegistrationService(
         await transaction.CommitAsync(ct);
         user.Status = UserStatus.Active;
         user.UpdatedAt = now;
-        RegistrationAudit.RegistrationConfirm(logger, user.Email, "success");
+        RegistrationAudit.RegistrationConfirm(logger, audit.EmailRef(user.Email), "success");
         return new ConfirmResult.Success(user);
     }
-
-    private static string GenerateSecret(ChallengeMethod method) =>
-        method == ChallengeMethod.MagicLink ? MagicLinkTokenGenerator.Generate() : OtpGenerator.Generate();
 
     // fragment keeps the token out of server logs and Referer; base64url needs no escaping
     private string BuildMagicLink(string token) => $"{options.Value.MagicLinkBaseUrl}#token={token}";
 
     private async Task SendSecretAsync(string email, ChallengeMethod method, string secret, CancellationToken ct)
     {
+        // Сам адрес нужен только для отправки письма; в аудит уходит его отпечаток.
+        var emailRef = audit.EmailRef(email);
         try
         {
             if (method == ChallengeMethod.MagicLink)
@@ -281,11 +287,11 @@ public sealed class RegistrationService(
                 await emailSender.SendOtpAsync(email, secret, ct);
             }
 
-            RegistrationAudit.RegistrationCodeSent(logger, email, method.ToContractName(), "success");
+            RegistrationAudit.RegistrationCodeSent(logger, emailRef, method.ToContractName(), "success");
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            RegistrationAudit.RegistrationCodeSent(logger, email, method.ToContractName(), "failure");
+            RegistrationAudit.RegistrationCodeSent(logger, emailRef, method.ToContractName(), "failure");
             throw new EmailDeliveryException(exception);
         }
     }

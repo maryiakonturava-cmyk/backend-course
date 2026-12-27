@@ -6,7 +6,6 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 
 // Loads the git-ignored .env from this or a parent folder into environment variables before configuration is built.
@@ -45,11 +44,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseExceptionHandler(new ExceptionHandlerOptions { SuppressDiagnosticsCallback = _ => false });
-// .NET trusts loopback proxies by default; set KnownIPNetworks for production proxy ranges.
-app.UseForwardedHeaders(new ForwardedHeadersOptions
-{
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
-});
+// Без аргументов: middleware берёт ForwardedHeadersOptions из DI, где AddApi добавляет доверенные прокси
+// из ForwardedHeaders:KnownNetworks (подробности — в DependencyInjection.cs).
+app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();

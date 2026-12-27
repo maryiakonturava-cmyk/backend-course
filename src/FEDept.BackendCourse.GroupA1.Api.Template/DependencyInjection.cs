@@ -12,6 +12,7 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
@@ -31,6 +32,32 @@ public static class DependencyInjection
             .Validate(options => PublicApiOptions.IsValid(options.BaseUrl),
                 $"{PublicApiOptions.Key} must be an absolute https URL without a query or fragment.")
             .ValidateOnStart();
+
+        // Доверенные обратные прокси (nginx, балансировщик, ingress). Прокси принимает HTTPS, сам расшифровывает его
+        // («снимает TLS») и передаёт запрос в API по обычному HTTP, добавляя заголовки X-Forwarded-For (настоящий IP
+        // клиента) и X-Forwarded-Proto (настоящая схема, https). По умолчанию .NET верит этим заголовкам только от
+        // loopback-адреса. Если прокси стоит в другом контейнере или на другой машине, заголовки игнорируются, и тогда:
+        //  - все клиенты выглядят как один IP прокси: лимиты запросов становятся общими на всех, а FailedLoginLimiter
+        //    после 5 неверных паролей от злоумышленника блокирует вход и настоящему владельцу аккаунта;
+        //  - Request.IsHttps равен false, и HttpsOnlyMiddleware отвечает 400 на каждый запрос к /auth.
+        // Поэтому диапазоны прокси задаются в конфигурации, а не в коде: ForwardedHeaders:KnownNetworks — список CIDR,
+        // например в .env: ForwardedHeaders__KnownNetworks__0=10.0.0.0/8. Указывайте только сети, где стоят ваши
+        // прокси: клиент из доверенной сети может подставить в заголовок любой IP.
+        services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            foreach (var value in configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? [])
+            {
+                // Опечатка в адресе должна остановить запуск, а не тихо оставить прокси недоверенным.
+                if (!System.Net.IPNetwork.TryParse(value, out var network))
+                {
+                    throw new InvalidOperationException(
+                        $"ForwardedHeaders:KnownNetworks contains '{value}', which is not a CIDR range such as 10.0.0.0/8.");
+                }
+
+                options.KnownIPNetworks.Add(network);
+            }
+        });
 
         services.AddRateLimiter(options =>
         {

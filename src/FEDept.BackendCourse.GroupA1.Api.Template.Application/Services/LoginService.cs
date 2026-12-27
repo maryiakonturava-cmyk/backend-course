@@ -210,7 +210,8 @@ public sealed class LoginService(
             }
 
             // an expired TTL does not block resend; the new send restarts it
-            secret = GenerateSecret(challenge.Method);
+            // общий генератор с регистрацией (Security/ChallengeSecretGenerator)
+            secret = ChallengeSecretGenerator.Generate(challenge.Method);
             challenge.SecretHash = Hasher.Hash(secret);
             challenge.LastSentAt = now;
             challenge.Attempts = 0;
@@ -241,7 +242,8 @@ public sealed class LoginService(
         }
 
         var method = options.Value.ConfirmationMethod;
-        var secret = GenerateSecret(method);
+        // общий генератор с регистрацией (Security/ChallengeSecretGenerator)
+        var secret = ChallengeSecretGenerator.Generate(method);
         LoginChallenge challenge;
         string email;
         await using (var transaction = await unitOfWork.BeginTransactionAsync(ct))
@@ -318,9 +320,6 @@ public sealed class LoginService(
         var remaining = lastSentAt + ResendPause - now;
         return remaining > TimeSpan.Zero ? (int)Math.Ceiling(remaining.Value.TotalSeconds) : null;
     }
-
-    private static string GenerateSecret(ChallengeMethod method) =>
-        method == ChallengeMethod.MagicLink ? MagicLinkTokenGenerator.Generate() : OtpGenerator.Generate();
 
     private async Task<bool> TrySendAsync(string email, LoginChallenge challenge, string secret, CancellationToken ct)
     {

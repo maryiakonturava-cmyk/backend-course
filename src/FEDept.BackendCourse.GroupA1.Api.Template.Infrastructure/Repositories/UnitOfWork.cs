@@ -31,8 +31,6 @@ public sealed class UnitOfWork(AppDbContext db) : IUnitOfWork
     {
         public Task CommitAsync(CancellationToken ct) => transaction.CommitAsync(ct);
 
-        public Task RollbackAsync(CancellationToken ct) => transaction.RollbackAsync(ct);
-
         public ValueTask DisposeAsync() => transaction.DisposeAsync();
     }
 }

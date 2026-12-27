@@ -9,14 +9,53 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
 public sealed class AuthConfigurationValidator(
     IOptions<JwtOptions> jwt,
     IOptions<FrontendOptions> frontend,
+    IOptions<RegistrationOptions> registration,
     IHostEnvironment environment) : IValidateOptions<LoginOptions>
 {
     public const int MinKeyBytes = 32;
 
     public ValidateOptionsResult Validate(string? name, LoginOptions options)
     {
-        var errors = Errors(jwt.Value, options, frontend.Value, environment.IsDevelopment()).ToList();
+        var isDevelopment = environment.IsDevelopment();
+        var errors = Errors(jwt.Value, options, frontend.Value, isDevelopment)
+            .Concat(RegistrationErrors(registration.Value, jwt.Value, options, isDevelopment))
+            .ToList();
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+
+    // Настройки регистрации проверяются по тем же правилам, что и настройки входа. Раньше Application проверял только,
+    // что Registration:HmacKey не пустой: ключ "abc" или ключ, совпадающий с ключом входа, проходил в продакшене, а
+    // http-ссылка подтверждения разрешалась вне Development. Проверка живёт здесь, а не в Application, потому что ей
+    // нужны соседние секции (Jwt, Login) и окружение (Development или нет).
+    public static IEnumerable<string> RegistrationErrors(
+        RegistrationOptions registration, JwtOptions jwt, LoginOptions login, bool isDevelopment)
+    {
+        // Без подтверждения ключ и ссылка не используются: регистрация сразу создаёт активного пользователя.
+        if (!registration.ConfirmationEnabled)
+        {
+            yield break;
+        }
+
+        // Ключ HMAC защищает хеши OTP в базе. Короткий ключ при утечке базы подбирается вместе с 6-значными кодами.
+        if (Encoding.UTF8.GetByteCount(registration.HmacKey ?? string.Empty) < MinKeyBytes)
+        {
+            yield return $"Registration:HmacKey must be at least {MinKeyBytes} bytes when confirmation is enabled.";
+        }
+        // Один ключ на разные задачи: утечка одного раскрывает все. Сравниваем только длинный ключ, иначе
+        // одна ошибка дала бы два сообщения.
+        else if (new[] { jwt.AccessSecret, jwt.RefreshSecret, login.ChallengeHmacKey, login.AuditHmacKey }
+                 .Contains(registration.HmacKey, StringComparer.Ordinal))
+        {
+            yield return "Registration:HmacKey must differ from Jwt:AccessSecret, Jwt:RefreshSecret, Login:ChallengeHmacKey and Login:AuditHmacKey.";
+        }
+
+        // То же правило, что для Login:MagicLinkBaseUrl: страница по http может быть подменена по пути, и внедрённый
+        // скрипт прочитает токен из #fragment. Http допустим только в Development (localhost).
+        if (registration.ConfirmationMethod == ChallengeMethod.MagicLink
+            && !IsMagicLinkBaseUrl(registration.MagicLinkBaseUrl, isDevelopment))
+        {
+            yield return "Registration:MagicLinkBaseUrl must be an absolute https URL without a fragment when the magic link method is enabled.";
+        }
     }
 
     public static IEnumerable<string> Errors(JwtOptions jwt, LoginOptions login, FrontendOptions frontend, bool isDevelopment)

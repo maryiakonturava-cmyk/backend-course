@@ -254,7 +254,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LoginChallengeResponse'
+                $ref: '#/components/schemas/ConfirmationRequiredResponse'
         '400':
           $ref: '#/components/responses/LoginBadRequest'
         '401':
@@ -1414,25 +1414,6 @@ components:
         attemptId:
           type: string
           format: uuid
-    LoginChallengeResponse:
-      type: object
-      required: [confirmationRequired, method, attemptId, expiresInSeconds, resendAfterSeconds]
-      properties:
-        confirmationRequired:
-          type: boolean
-          const: true
-        method:
-          type: string
-          enum: [otp, magic_link]
-        attemptId:
-          type: string
-          format: uuid
-        expiresInSeconds:
-          type: integer
-          const: 600
-        resendAfterSeconds:
-          type: integer
-          const: 60
     LoginChallengeFailedResponse:
       type: object
       required: [confirmationRequired, method, attemptId, retryAfterSeconds]

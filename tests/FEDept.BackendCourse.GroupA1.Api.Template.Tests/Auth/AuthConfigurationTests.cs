@@ -2,9 +2,13 @@ using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Authentication;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Tests.Auth;
@@ -128,6 +132,48 @@ public sealed class AuthConfigurationTests
         Assert.Equal(!valid, errors.Any(error => error.Contains("Frontend:Origin", StringComparison.Ordinal)));
     }
 
+    private static IEnumerable<string> RegistrationErrors(RegistrationOptions registration, bool isDevelopment = false) =>
+        AuthConfigurationValidator.RegistrationErrors(registration, Jwt(KeyA, KeyB), Login(KeyC, KeyD), isDevelopment);
+
+    // Ключ регистрации подчиняется тем же правилам, что ключи входа: не короче 32 байт и не совпадает с ними.
+    [Theory]
+    [InlineData("abc", "Registration:HmacKey must be at least")]
+    [InlineData("cccccccccccccccccccccccccccccccc", "Registration:HmacKey must differ")]
+    public void RegistrationErrors_WeakOrSharedHmacKey_IsReported(string key, string expectedError)
+    {
+        var errors = RegistrationErrors(new RegistrationOptions { ConfirmationEnabled = true, HmacKey = key });
+
+        Assert.Contains(errors, error => error.StartsWith(expectedError, StringComparison.Ordinal));
+    }
+
+    // Без подтверждения ключ не используется, поэтому и не проверяется.
+    [Fact]
+    public void RegistrationErrors_ConfirmationDisabled_ReturnsNone()
+    {
+        Assert.Empty(RegistrationErrors(new RegistrationOptions { ConfirmationEnabled = false, HmacKey = "" }));
+    }
+
+    // Ссылка подтверждения регистрации: как и ссылка входа, http разрешён только в Development.
+    [Theory]
+    [InlineData("http://app.example.com/register/confirm", false, false)]
+    [InlineData("http://localhost:3000/register/confirm", true, true)]
+    [InlineData("https://app.example.com/register/confirm", false, true)]
+    [InlineData("https://app.example.com/register/confirm#x", false, false)]
+    public void RegistrationErrors_MagicLinkBaseUrl_RequiresHttpsOutsideDevelopment(string url, bool isDevelopment, bool valid)
+    {
+        var registration = new RegistrationOptions
+        {
+            ConfirmationEnabled = true,
+            ConfirmationMethod = ChallengeMethod.MagicLink,
+            MagicLinkBaseUrl = url,
+            HmacKey = new string('r', 32)
+        };
+
+        var errors = RegistrationErrors(registration, isDevelopment);
+
+        Assert.Equal(!valid, errors.Any(error => error.Contains("Registration:MagicLinkBaseUrl", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void Errors_CrossSiteRequiresOrigin()
     {
@@ -156,5 +202,42 @@ public sealed class AuthConfigurationStartupTests(RegistrationTestFactory factor
 
         Assert.NotNull(exception);
         Assert.Contains("Jwt:RefreshSecret", exception.ToString(), StringComparison.Ordinal);
+    }
+
+    // Сеть прокси из конфигурации должна попасть в список доверенных, иначе за прокси все клиенты делят один IP.
+    [Fact]
+    public void ForwardedHeaders_KnownNetworksFromConfiguration_AreTrusted()
+    {
+        using var app = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ForwardedHeaders:KnownNetworks:0"] = "10.0.0.0/8"
+                })));
+
+        var options = app.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value;
+
+        Assert.Contains(System.Net.IPNetwork.Parse("10.0.0.0/8"), options.KnownIPNetworks);
+        Assert.Equal(ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto, options.ForwardedHeaders);
+    }
+
+    // Опечатка в адресе прокси останавливает запуск и называет ключ настройки.
+    [Fact]
+    public void Startup_WithInvalidKnownNetwork_Fails()
+    {
+        using var app = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ForwardedHeaders:KnownNetworks:0"] = "10.0.0.0/99"
+                })));
+
+        var exception = Record.Exception(() => app.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost")
+        }));
+
+        Assert.NotNull(exception);
+        Assert.Contains("ForwardedHeaders:KnownNetworks", exception.ToString(), StringComparison.Ordinal);
     }
 }
