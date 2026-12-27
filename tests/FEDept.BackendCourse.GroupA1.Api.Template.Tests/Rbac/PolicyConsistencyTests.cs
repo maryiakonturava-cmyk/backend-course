@@ -55,16 +55,7 @@ public sealed class PolicyConsistencyTests : IClassFixture<RegistrationTestFacto
             await using var transaction = await db.Database.BeginTransactionAsync();
             var role = await db.Roles.SingleAsync(item => item.Name == roleName);
             var users = await db.Permissions.SingleAsync(item => item.Name == RbacCatalog.UsersPermission);
-            var now = DateTimeOffset.UtcNow;
-            db.Grants.Add(new Grant
-            {
-                Id = Guid.NewGuid(),
-                RoleId = role.Id,
-                PermissionId = users.Id,
-                AllActions = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            });
+            db.Grants.Add(Grant.Create(role.Id, users.Id, [], DateTimeOffset.UtcNow));
             await db.SaveChangesAsync();
             await BumpVersionAsync(db);
             await transaction.CommitAsync();

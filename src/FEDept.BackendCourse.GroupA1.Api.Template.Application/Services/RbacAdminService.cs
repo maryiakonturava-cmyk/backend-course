@@ -170,18 +170,7 @@ public sealed class RbacAdminService(
                 return ActionNotInPermission<GrantDetails>();
             }
 
-            var now = timeProvider.GetUtcNow();
-            var grantId = Guid.NewGuid();
-            var grant = new Grant
-            {
-                Id = grantId,
-                RoleId = roleId,
-                PermissionId = permissionId,
-                AllActions = actionIds.Count == 0,
-                CreatedAt = now,
-                UpdatedAt = now,
-                Actions = [.. actionIds.Select(id => new GrantAction { GrantId = grantId, PermissionActionId = id })]
-            };
+            var grant = Grant.Create(roleId, permissionId, actionIds, timeProvider.GetUtcNow());
             grants.Add(grant);
             return new RbacResult<GrantDetails>.Ok(ToDetails(grant, ActionNames(permission)));
         }, ct);
@@ -210,15 +199,7 @@ public sealed class RbacAdminService(
                 return ActionNotInPermission<GrantDetails>();
             }
 
-            grant.RoleId = roleId;
-            grant.PermissionId = permissionId;
-            grant.AllActions = actionIds.Count == 0;
-            grant.UpdatedAt = timeProvider.GetUtcNow();
-            // a diff, not clear-and-add: a new row with the key of a removed one would clash in the change tracker
-            grant.Actions.RemoveAll(action => !actionIds.Contains(action.PermissionActionId));
-            var kept = grant.Actions.Select(action => action.PermissionActionId).ToHashSet();
-            grant.Actions.AddRange(actionIds.Where(id => !kept.Contains(id))
-                .Select(id => new GrantAction { GrantId = grantId, PermissionActionId = id }));
+            grant.Change(roleId, permissionId, actionIds, timeProvider.GetUtcNow());
             return new RbacResult<GrantDetails>.Ok(ToDetails(grant, ActionNames(permission)));
         }, ct);
     }

@@ -68,22 +68,6 @@ public sealed class RbacBootstrapService(
     private static Role NewRole(string name, DateTimeOffset now) => Role.Create(RbacName.Create(name), null, now);
 
     // an empty action list means all actions of the permission
-    private static Grant NewGrant(Role role, Permission permission, IReadOnlyCollection<string> actions, DateTimeOffset now)
-    {
-        var id = Guid.NewGuid();
-        return new Grant
-        {
-            Id = id,
-            RoleId = role.Id,
-            PermissionId = permission.Id,
-            AllActions = actions.Count == 0,
-            CreatedAt = now,
-            UpdatedAt = now,
-            Actions = [.. actions.Select(action => new GrantAction
-            {
-                GrantId = id,
-                PermissionActionId = permission.Actions.Single(item => item.Name == action).Id
-            })]
-        };
-    }
+    private static Grant NewGrant(Role role, Permission permission, IReadOnlyCollection<string> actions, DateTimeOffset now) =>
+        Grant.Create(role.Id, permission.Id, [.. actions.Select(action => permission.Actions.Single(item => item.Name == action).Id)], now);
 }

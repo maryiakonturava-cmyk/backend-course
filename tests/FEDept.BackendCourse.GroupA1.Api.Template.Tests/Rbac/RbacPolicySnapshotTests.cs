@@ -89,8 +89,7 @@ public sealed class RbacPolicySnapshotTests
     {
         var users = NewPermission("users", "read");
         var orders = NewPermission("orders", "read");
-        var grant = ExplicitGrant(ReaderRole, users, "read");
-        grant.Actions[0].PermissionActionId = orders.Actions[0].Id;
+        var grant = Grant.Create(ReaderRole, users.Id, [orders.Actions[0].Id], DateTimeOffset.UtcNow);
 
         AssertInconsistent(() => RbacPolicySnapshot.Create(1, [users, orders], [grant]));
     }
@@ -100,7 +99,7 @@ public sealed class RbacPolicySnapshotTests
     {
         var users = NewPermission("users", "read");
         var grant = ExplicitGrant(ReaderRole, users, "read");
-        grant.AllActions = true;
+        SetAllActions(grant, true);
 
         AssertInconsistent(() => RbacPolicySnapshot.Create(1, [users], [grant]));
     }
@@ -110,7 +109,7 @@ public sealed class RbacPolicySnapshotTests
     {
         var users = NewPermission("users", "read");
         var grant = AllActionsGrant(ReaderRole, users);
-        grant.AllActions = false;
+        SetAllActions(grant, false);
 
         AssertInconsistent(() => RbacPolicySnapshot.Create(1, [users], [grant]));
     }
@@ -133,22 +132,12 @@ public sealed class RbacPolicySnapshotTests
         Permission.Create(RbacName.Create(name), null, actions, DateTimeOffset.UtcNow);
 
     private static Grant AllActionsGrant(Guid roleId, Permission permission) =>
-        new() { Id = Guid.NewGuid(), RoleId = roleId, PermissionId = permission.Id, AllActions = true };
+        Grant.Create(roleId, permission.Id, [], DateTimeOffset.UtcNow);
 
-    private static Grant ExplicitGrant(Guid roleId, Permission permission, params string[] actions)
-    {
-        var id = Guid.NewGuid();
-        return new Grant
-        {
-            Id = id,
-            RoleId = roleId,
-            PermissionId = permission.Id,
-            AllActions = false,
-            Actions = [.. actions.Select(action => new GrantAction
-            {
-                GrantId = id,
-                PermissionActionId = permission.Actions.Single(item => item.Name == action).Id
-            })]
-        };
-    }
+    private static Grant ExplicitGrant(Guid roleId, Permission permission, params string[] actions) =>
+        Grant.Create(roleId, permission.Id, [.. permission.FindActionIds(actions.ToHashSet())!], DateTimeOffset.UtcNow);
+
+    // Grant keeps AllActions in step with its actions; only reflection builds the broken rows a bad database could hold
+    private static void SetAllActions(Grant grant, bool value) =>
+        typeof(Grant).GetProperty(nameof(Grant.AllActions))!.SetValue(grant, value);
 }

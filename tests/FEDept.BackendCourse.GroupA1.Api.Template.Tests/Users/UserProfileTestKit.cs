@@ -36,18 +36,7 @@ internal static class UserProfileTestKit
                 .Where(action => action.PermissionId == permissionId && usersActions.Contains(action.Name))
                 .Select(action => action.Id)
                 .ToListAsync();
-            var now = DateTimeOffset.UtcNow;
-            var grantId = Guid.NewGuid();
-            db.Grants.Add(new Grant
-            {
-                Id = grantId,
-                RoleId = roleId,
-                PermissionId = permissionId,
-                AllActions = false,
-                CreatedAt = now,
-                UpdatedAt = now,
-                Actions = [.. actionIds.Select(id => new GrantAction { GrantId = grantId, PermissionActionId = id })]
-            });
+            db.Grants.Add(Grant.Create(roleId, permissionId, actionIds, DateTimeOffset.UtcNow));
             await db.SaveChangesAsync();
             // a new version makes every app instance reload its cached snapshot
             await db.Database.ExecuteSqlRawAsync("UPDATE \"RbacPolicyStates\" SET \"Version\" = \"Version\" + 1 WHERE \"Id\" = 1");
