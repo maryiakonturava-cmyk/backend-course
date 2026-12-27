@@ -8,8 +8,8 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Repositories;
 
 public sealed class UserRepository(AppDbContext db) : IUserRepository
 {
-    public Task<User?> FindByEmailAsync(string normalizedEmail, CancellationToken ct) =>
-        db.Users.AsNoTracking().SingleOrDefaultAsync(user => user.Email == normalizedEmail, ct);
+    public Task<User?> FindByEmailAsync(EmailAddress email, CancellationToken ct) =>
+        db.Users.AsNoTracking().SingleOrDefaultAsync(user => user.Email == email.Value, ct);
 
     public Task<User?> FindByIdAsync(Guid id, CancellationToken ct) =>
         db.Users.AsNoTracking().SingleOrDefaultAsync(user => user.Id == id, ct);

@@ -1,6 +1,7 @@
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Email;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Extensions;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
 using Microsoft.AspNetCore.Authorization;
@@ -40,7 +41,7 @@ public sealed class RegistrationController(IRegistrationService registrationServ
                 new AccountResponse(active.Id, active.Email, "active")),
             RegisterResult.ConfirmationRequired confirmation => Accepted(
                 new ConfirmationRequiredResponse(true, confirmation.Method.ToContractName(), confirmation.AttemptId,
-                    (int)RegistrationService.ChallengeLifetime.TotalSeconds, (int)RegistrationService.ResendPause.TotalSeconds)),
+                    (int)RegistrationChallenge.Lifetime.TotalSeconds, (int)RegistrationChallenge.ResendPause.TotalSeconds)),
             RegisterResult.Conflict => Conflict(),
             _ => throw new InvalidOperationException("Unknown registration result.")
         };
@@ -69,7 +70,7 @@ public sealed class RegistrationController(IRegistrationService registrationServ
         {
             ResendResult.Sent sent => Accepted(
                 new ConfirmationRequiredResponse(true, sent.Method.ToContractName(), sent.AttemptId,
-                    (int)RegistrationService.ChallengeLifetime.TotalSeconds, (int)RegistrationService.ResendPause.TotalSeconds)),
+                    (int)RegistrationChallenge.Lifetime.TotalSeconds, (int)RegistrationChallenge.ResendPause.TotalSeconds)),
             ResendResult.TooSoon => StatusCode(StatusCodes.Status429TooManyRequests),
             ResendResult.NotFound => NotFound(),
             _ => throw new InvalidOperationException("Unknown resend result.")

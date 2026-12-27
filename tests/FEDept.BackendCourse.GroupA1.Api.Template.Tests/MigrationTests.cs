@@ -1,3 +1,4 @@
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -33,17 +34,16 @@ public sealed class MigrationTests(RegistrationTestFactory factory) : IClassFixt
             CreatedAt = now,
             UpdatedAt = now
         };
-        LoginChallenge Challenge(DateTimeOffset? consumedAt) => new()
+        LoginChallenge Challenge(DateTimeOffset? consumedAt)
         {
-            Id = Guid.NewGuid(),
-            UserId = user.Id,
-            Method = ChallengeMethod.Otp,
-            SecretHash = "hash",
-            LastSentAt = now,
-            CreatedAt = now,
-            ConsumedAt = consumedAt,
-            ConsumedReason = consumedAt is null ? null : ConsumedReason.Replaced
-        };
+            var challenge = LoginChallenge.Start(user.Id, ChallengeMethod.Otp, "hash", now);
+            if (consumedAt is { } at)
+            {
+                challenge.Consume(ConsumedReason.Replaced, at);
+            }
+
+            return challenge;
+        }
         db.Users.Add(user);
         db.LoginChallenges.AddRange(Challenge(now), Challenge(now), Challenge(null));
         await db.SaveChangesAsync();
@@ -114,6 +114,6 @@ public sealed class MigrationTests(RegistrationTestFactory factory) : IClassFixt
     private static Role NewRole(string name)
     {
         var now = DateTimeOffset.UtcNow;
-        return new Role { Id = Guid.NewGuid(), Name = name, CreatedAt = now, UpdatedAt = now };
+        return Role.Create(RbacName.Create(name), null, now);
     }
 }

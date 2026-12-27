@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Email;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Rbac;
 using FEDept.BackendCourse.GroupA1.Api.Template.Infrastructure.Persistence;
@@ -118,7 +119,7 @@ public sealed class DefaultRoleTests : IClassFixture<RegistrationTestFactory>, I
                 // bootstrap, still open: policy row locked, `user` role inserted but not committed
                 await db.Database.ExecuteSqlRawAsync("""SELECT 1 FROM "RbacPolicyStates" WHERE "Id" = 1 FOR UPDATE""");
                 var now = DateTimeOffset.UtcNow;
-                db.Roles.Add(new Role { Id = Guid.NewGuid(), Name = RbacCatalog.UserRole, CreatedAt = now, UpdatedAt = now });
+                db.Roles.Add(Role.Create(RbacName.Create(RbacCatalog.UserRole), null, now));
                 await db.SaveChangesAsync();
 
                 registration = RegisterAsync(client, AuthTestKit.NewEmail());

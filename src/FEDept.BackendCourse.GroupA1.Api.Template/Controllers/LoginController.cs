@@ -2,6 +2,7 @@ using System.Globalization;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Audit;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Extensions;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 using FEDept.BackendCourse.GroupA1.Api.Template.Application.Services;
 using FEDept.BackendCourse.GroupA1.Api.Template.Authentication;
 using FEDept.BackendCourse.GroupA1.Api.Template.Contracts;
@@ -35,7 +36,7 @@ public sealed class LoginController(ILoginService loginService, AuthCookies cook
             LoginResult.SignedIn signedIn => SignedIn(signedIn.Tokens),
             LoginResult.ChallengeSent sent => Accepted(new ConfirmationRequiredResponse(
                 true, sent.Method.ToContractName(), sent.AttemptId,
-                (int)LoginService.ChallengeLifetime.TotalSeconds, (int)LoginService.ResendPause.TotalSeconds)),
+                (int)LoginChallenge.Lifetime.TotalSeconds, (int)LoginChallenge.ResendPause.TotalSeconds)),
             LoginResult.ChallengeNotSent notSent => StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new LoginChallengeFailedResponse(true, notSent.Method.ToContractName(), notSent.AttemptId, notSent.RetryAfterSeconds)),
             LoginResult.InvalidCredentials => Unauthorized(ErrorResponses.InvalidCredentials),
@@ -82,7 +83,7 @@ public sealed class LoginController(ILoginService loginService, AuthCookies cook
         {
             LoginResendResult.Sent sent => Accepted(new LoginResendResponse(
                 sent.Method.ToContractName(), sent.AttemptId,
-                (int)LoginService.ChallengeLifetime.TotalSeconds, (int)LoginService.ResendPause.TotalSeconds)),
+                (int)LoginChallenge.Lifetime.TotalSeconds, (int)LoginChallenge.ResendPause.TotalSeconds)),
             LoginResendResult.NotSent => StatusCode(StatusCodes.Status503ServiceUnavailable, ErrorResponses.ServiceUnavailable),
             LoginResendResult.TooSoon tooSoon => TooManyRequests(tooSoon.RetryAfterSeconds),
             LoginResendResult.Invalid => BadRequest(ErrorResponses.InvalidChallenge),

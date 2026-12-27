@@ -101,7 +101,7 @@ internal sealed class UnavailableUserRepository : IUserRepository
 {
     private static TimeoutException Down => new("users down");
 
-    public Task<User?> FindByEmailAsync(string normalizedEmail, CancellationToken ct) => throw Down;
+    public Task<User?> FindByEmailAsync(EmailAddress email, CancellationToken ct) => throw Down;
 
     public Task<User?> FindByIdAsync(Guid id, CancellationToken ct) => throw Down;
 

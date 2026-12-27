@@ -106,11 +106,11 @@ public sealed class TransactionRollbackTests(RegistrationTestFactory factory) : 
     {
         private bool _preCheckDone;
 
-        public Task<User?> FindByEmailAsync(string normalizedEmail, CancellationToken ct)
+        public Task<User?> FindByEmailAsync(EmailAddress email, CancellationToken ct)
         {
             if (_preCheckDone)
             {
-                return inner.FindByEmailAsync(normalizedEmail, ct);
+                return inner.FindByEmailAsync(email, ct);
             }
 
             _preCheckDone = true;

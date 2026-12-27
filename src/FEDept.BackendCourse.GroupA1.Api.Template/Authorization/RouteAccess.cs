@@ -1,4 +1,4 @@
-using FEDept.BackendCourse.GroupA1.Api.Template.Application.Rbac;
+using FEDept.BackendCourse.GroupA1.Api.Template.Application.Models;
 using Microsoft.AspNetCore.Authorization;
 
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Authorization;
@@ -71,5 +71,5 @@ public static class RouteAccess
         && !HttpMethods.IsTrace(request.Method);
 
     // the policy stores normalized names, so any other spelling could never match a grant
-    private static bool IsName(string value) => RbacNames.TryNormalize(value, out var normalized) && normalized == value;
+    private static bool IsName(string value) => RbacName.TryCreate(value, out var name) && name.Value == value;
 }

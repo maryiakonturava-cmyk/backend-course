@@ -6,7 +6,7 @@ namespace FEDept.BackendCourse.GroupA1.Api.Template.Application.Repositories;
 public interface IUserRepository
 {
     // read-only: the returned user is not tracked, so a later LockAsync reads the row fresh
-    Task<User?> FindByEmailAsync(string normalizedEmail, CancellationToken ct);
+    Task<User?> FindByEmailAsync(EmailAddress email, CancellationToken ct);
 
     Task<User?> FindByIdAsync(Guid id, CancellationToken ct);
 

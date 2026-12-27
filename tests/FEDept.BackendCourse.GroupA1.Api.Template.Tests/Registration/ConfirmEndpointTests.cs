@@ -314,17 +314,13 @@ public sealed class ConfirmEndpointTests : IClassFixture<RegistrationTestFactory
             CreatedAt = now,
             UpdatedAt = now
         };
-        var challenge = new RegistrationChallenge
+        // expiry follows the send time, so the send time is derived from the wanted expiry
+        var challenge = RegistrationChallenge.Start(
+            user.Id, ChallengeMethod.Otp, new SecretHasher(HmacKey).Hash("654321"), expiresAt - RegistrationChallenge.Lifetime);
+        if (consumedAt is { } at)
         {
-            Id = Guid.NewGuid(),
-            UserId = user.Id,
-            Method = ChallengeMethod.Otp,
-            SecretHash = new SecretHasher(HmacKey).Hash("654321"),
-            ExpiresAt = expiresAt,
-            Attempts = 0,
-            LastSentAt = now,
-            ConsumedAt = consumedAt
-        };
+            challenge.Consume(at);
+        }
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.Users.Add(user);

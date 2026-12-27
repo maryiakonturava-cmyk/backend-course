@@ -260,18 +260,7 @@ public sealed class PermissionAdminTests(RegistrationTestFactory factory) : ICla
             .Where(action => action.PermissionId == permissionId && actions.Contains(action.Name))
             .Select(action => action.Id)
             .ToListAsync();
-        var now = DateTimeOffset.UtcNow;
-        var grantId = Guid.NewGuid();
-        db.Grants.Add(new Grant
-        {
-            Id = grantId,
-            RoleId = roleId,
-            PermissionId = permissionId,
-            AllActions = actions.Length == 0,
-            CreatedAt = now,
-            UpdatedAt = now,
-            Actions = [.. actionIds.Select(id => new GrantAction { GrantId = grantId, PermissionActionId = id })]
-        });
+        db.Grants.Add(Grant.Create(roleId, permissionId, actionIds, DateTimeOffset.UtcNow));
         await db.SaveChangesAsync();
     }
 

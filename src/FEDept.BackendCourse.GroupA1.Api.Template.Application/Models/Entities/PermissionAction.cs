@@ -1,10 +1,24 @@
 namespace FEDept.BackendCourse.GroupA1.Api.Template.Application.Models.Entities;
 
+// part of the Permission aggregate: built and removed only through Permission
 public class PermissionAction
 {
-    public Guid Id { get; set; }
+    private PermissionAction()
+    {
+    }
 
-    public Guid PermissionId { get; set; }
+    internal PermissionAction(string name) => Name = name;
 
-    public string Name { get; set; } = string.Empty;
+    internal PermissionAction(Guid id, Guid permissionId, string name)
+    {
+        Id = id;
+        PermissionId = permissionId;
+        Name = name;
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid PermissionId { get; private set; }
+
+    public string Name { get; private set; } = string.Empty;
 }

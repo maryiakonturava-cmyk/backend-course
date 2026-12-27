@@ -97,17 +97,9 @@ public sealed class RegisterEndpointTests : IClassFixture<RegistrationTestFactor
     {
         var userId = Guid.NewGuid();
         var email = $"{Guid.NewGuid():N}@example.com";
-        var challenge = new RegistrationChallenge
-        {
-            Id = Guid.NewGuid(),
-            UserId = userId,
-            Method = ChallengeMethod.Otp,
-            SecretHash = "not-a-real-hash",
-            ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10),
-            Attempts = 2,
-            LastSentAt = DateTimeOffset.UtcNow,
-            ConsumedAt = null
-        };
+        var challenge = RegistrationChallenge.Start(userId, ChallengeMethod.Otp, "not-a-real-hash", DateTimeOffset.UtcNow);
+        challenge.RegisterFailedAttempt(DateTimeOffset.UtcNow);
+        challenge.RegisterFailedAttempt(DateTimeOffset.UtcNow);
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
