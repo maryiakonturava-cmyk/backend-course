@@ -317,17 +317,9 @@ public sealed class MagicLinkEndpointTests : IClassFixture<RegistrationTestFacto
             CreatedAt = now,
             UpdatedAt = now
         };
-        var challenge = new RegistrationChallenge
-        {
-            Id = Guid.NewGuid(),
-            UserId = user.Id,
-            Method = method,
-            SecretHash = new SecretHasher(HmacKey).Hash(secret),
-            ExpiresAt = expiresAt,
-            Attempts = 0,
-            LastSentAt = lastSentAt ?? now,
-            ConsumedAt = null
-        };
+        // expiry follows the send time: a given lastSentAt wins, otherwise the send time is derived from expiresAt
+        var challenge = RegistrationChallenge.Start(
+            user.Id, method, new SecretHasher(HmacKey).Hash(secret), lastSentAt ?? expiresAt - RegistrationChallenge.Lifetime);
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.Users.Add(user);

@@ -39,11 +39,12 @@ public sealed class ResendEndpointTests : IClassFixture<RegistrationTestFactory>
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var challenge = await db.RegistrationChallenges.SingleAsync(item => item.Id == attemptId);
-            challenge.LastSentAt = DateTimeOffset.UtcNow.AddSeconds(-61);
-            challenge.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(-1);
-            challenge.Attempts = 3;
-            await db.SaveChangesAsync();
+            // a plain UPDATE: the aggregate has no public setters, and this state needs expiry apart from the send time
+            await db.RegistrationChallenges.Where(item => item.Id == attemptId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(item => item.LastSentAt, DateTimeOffset.UtcNow.AddSeconds(-61))
+                    .SetProperty(item => item.ExpiresAt, DateTimeOffset.UtcNow.AddSeconds(-1))
+                    .SetProperty(item => item.Attempts, 3));
         }
 
         using var response = await _client.PostAsJsonAsync("/auth/register/resend", new ResendRequest(email.ToUpperInvariant()));
@@ -185,7 +186,7 @@ public sealed class ResendEndpointTests : IClassFixture<RegistrationTestFactory>
     public async Task Resend_WhenEmailSendingFailsReturnsServiceUnavailableAndKeepsUpdatedChallenge()
     {
         var email = NewEmail();
-        var challengeId = Guid.NewGuid();
+        Guid challengeId;
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -200,16 +201,11 @@ public sealed class ResendEndpointTests : IClassFixture<RegistrationTestFactory>
                 UpdatedAt = now
             };
             db.Users.Add(user);
-            db.RegistrationChallenges.Add(new RegistrationChallenge
-            {
-                Id = challengeId,
-                UserId = user.Id,
-                Method = ChallengeMethod.Otp,
-                SecretHash = "old-hash",
-                ExpiresAt = now.AddMinutes(10),
-                Attempts = 2,
-                LastSentAt = now.AddSeconds(-61)
-            });
+            var seeded = RegistrationChallenge.Start(user.Id, ChallengeMethod.Otp, "old-hash", now.AddSeconds(-61));
+            seeded.RegisterFailedAttempt(now);
+            seeded.RegisterFailedAttempt(now);
+            challengeId = seeded.Id;
+            db.RegistrationChallenges.Add(seeded);
             await db.SaveChangesAsync();
         }
 
@@ -265,16 +261,10 @@ public sealed class ResendEndpointTests : IClassFixture<RegistrationTestFactory>
             UpdatedAt = now
         };
         db.Users.Add(user);
-        db.RegistrationChallenges.Add(new RegistrationChallenge
-        {
-            Id = Guid.NewGuid(),
-            UserId = user.Id,
-            Method = ChallengeMethod.Otp,
-            SecretHash = "old-hash",
-            ExpiresAt = now.AddMinutes(10),
-            Attempts = 2,
-            LastSentAt = lastSentAt
-        });
+        var challenge = RegistrationChallenge.Start(user.Id, ChallengeMethod.Otp, "old-hash", lastSentAt);
+        challenge.RegisterFailedAttempt(now);
+        challenge.RegisterFailedAttempt(now);
+        db.RegistrationChallenges.Add(challenge);
         await db.SaveChangesAsync();
     }
 

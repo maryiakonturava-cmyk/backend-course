@@ -22,11 +22,6 @@ public sealed class RegistrationService(
     ILogger<RegistrationService> logger,
     TimeProvider timeProvider) : IRegistrationService
 {
-    public static readonly TimeSpan ChallengeLifetime = TimeSpan.FromMinutes(10);
-    public static readonly TimeSpan ResendPause = TimeSpan.FromSeconds(60);
-
-    public const int MaxOtpAttempts = 5;
-
     public async Task<RegisterResult> RegisterAsync(string email, string password, CancellationToken ct)
     {
         var emailAddress = EmailAddress.Create(email);
@@ -55,17 +50,7 @@ public sealed class RegistrationService(
             var method = options.Value.ConfirmationMethod;
             var secret = confirmationEnabled ? ChallengeSecretGenerator.Generate(method) : null;
             var challenge = confirmationEnabled
-                ? new RegistrationChallenge
-                {
-                    Id = Guid.NewGuid(),
-                    UserId = user.Id,
-                    Method = method,
-                    SecretHash = new SecretHasher(options.Value.HmacKey).Hash(secret!),
-                    ExpiresAt = now + ChallengeLifetime,
-                    Attempts = 0,
-                    LastSentAt = now,
-                    ConsumedAt = null
-                }
+                ? RegistrationChallenge.Start(user.Id, method, new SecretHasher(options.Value.HmacKey).Hash(secret!), now)
                 : null;
 
             await using var transaction = await unitOfWork.BeginTransactionAsync(ct);
@@ -139,17 +124,13 @@ public sealed class RegistrationService(
         }
 
         var now = timeProvider.GetUtcNow();
-        if (now - challenge.LastSentAt < ResendPause)
+        if (!challenge.CanResend(now))
         {
             return ResendResult.TooSoon.Instance;
         }
 
         var secret = ChallengeSecretGenerator.Generate(challenge.Method);
-        challenge.SecretHash = new SecretHasher(options.Value.HmacKey).Hash(secret);
-        challenge.ExpiresAt = now + ChallengeLifetime;
-        challenge.Attempts = 0;
-        challenge.LastSentAt = now;
-        challenge.ConsumedAt = null;
+        challenge.Resend(new SecretHasher(options.Value.HmacKey).Hash(secret), now);
         await unitOfWork.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
@@ -178,20 +159,20 @@ public sealed class RegistrationService(
                 return ConfirmResult.Invalid.Instance;
             }
 
-            if (challenge.Attempts >= MaxOtpAttempts)
+            if (challenge.IsExhausted)
             {
                 RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
                 return ConfirmResult.Exhausted.Instance;
             }
 
-            if (challenge.ConsumedAt is not null)
+            if (challenge.IsConsumed)
             {
                 RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
                 return ConfirmResult.Invalid.Instance;
             }
 
             var now = timeProvider.GetUtcNow();
-            if (challenge.ExpiresAt <= now)
+            if (challenge.IsExpired(now))
             {
                 RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
                 return ConfirmResult.Invalid.Instance;
@@ -199,12 +180,7 @@ public sealed class RegistrationService(
 
             if (!new SecretHasher(options.Value.HmacKey).Matches(code, challenge.SecretHash))
             {
-                challenge.Attempts++;
-                if (challenge.Attempts >= MaxOtpAttempts)
-                {
-                    challenge.ConsumedAt = now;
-                }
-
+                challenge.RegisterFailedAttempt(now);
                 await unitOfWork.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
                 RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
@@ -231,7 +207,7 @@ public sealed class RegistrationService(
             var user = challenge is null ? null : await users.FindByIdAsync(challenge.UserId, ct);
             emailRef = user is null ? null : audit.EmailRef(user.Email);
             var now = timeProvider.GetUtcNow();
-            if (challenge is null || user is null || challenge.ConsumedAt is not null || challenge.ExpiresAt <= now)
+            if (challenge is null || user is null || challenge.IsConsumed || challenge.IsExpired(now))
             {
                 RegistrationAudit.RegistrationConfirm(logger, emailRef, "failure");
                 return ConfirmResult.Invalid.Instance;
@@ -255,7 +231,7 @@ public sealed class RegistrationService(
             return ConfirmResult.Invalid.Instance;
         }
 
-        challenge.ConsumedAt = now;
+        challenge.Consume(now);
         // same transaction as the activation; no-op before bootstrap
         await userRoles.AssignIfMissingAsync(user.Id, RbacCatalog.UserRole, ct);
         await unitOfWork.SaveChangesAsync(ct);
