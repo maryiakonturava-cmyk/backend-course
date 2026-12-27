@@ -36,7 +36,7 @@ public sealed class RbacAdminService(
         return ChangeAsync(actorUserId, operation, RoleEntity, null, RbacConflict.NameTaken, role => role.Id, _ =>
         {
             var now = timeProvider.GetUtcNow();
-            RbacNames.TryNormalize(name, out var normalized);
+            var normalized = RbacName.Create(name).Value;
             var role = new Role
             {
                 Id = Guid.NewGuid(),
@@ -65,7 +65,7 @@ public sealed class RbacAdminService(
                 return RbacResult<RoleDetails>.NotFound.Instance;
             }
 
-            RbacNames.TryNormalize(name, out var normalized);
+            var normalized = RbacName.Create(name).Value;
             role.Name = normalized;
             role.Description = RbacNames.NormalizeDescription(description);
             role.UpdatedAt = timeProvider.GetUtcNow();
@@ -106,7 +106,7 @@ public sealed class RbacAdminService(
         return ChangeAsync(actorUserId, operation, PermissionEntity, null, RbacConflict.NameTaken, permission => permission.Id, _ =>
         {
             var now = timeProvider.GetUtcNow();
-            RbacNames.TryNormalize(name, out var normalized);
+            var normalized = RbacName.Create(name).Value;
             var permission = new Permission
             {
                 Id = Guid.NewGuid(),
@@ -153,7 +153,7 @@ public sealed class RbacAdminService(
                 permission.Actions.AddRange(actionNames.Where(action => !kept.Contains(action))
                     .Select(action => new PermissionAction { Name = action }));
 
-                RbacNames.TryNormalize(name, out var normalized);
+                var normalized = RbacName.Create(name).Value;
                 permission.Name = normalized;
                 permission.Description = RbacNames.NormalizeDescription(description);
                 permission.UpdatedAt = timeProvider.GetUtcNow();
@@ -379,7 +379,7 @@ public sealed class RbacAdminService(
 
     private static RbacResult<T>.Invalid? ValidateNameAndDescription<T>(string name, string? description)
     {
-        if (!RbacNames.TryNormalize(name, out _))
+        if (!RbacName.TryCreate(name, out _))
         {
             return new("name", "The name must start with a letter and use at most 64 lowercase letters, digits, '.', '_' or '-'.");
         }
@@ -404,12 +404,12 @@ public sealed class RbacAdminService(
         normalized = new HashSet<string>(StringComparer.Ordinal);
         foreach (var action in actions ?? [])
         {
-            if (!RbacNames.TryNormalize(action, out var name))
+            if (!RbacName.TryCreate(action, out var name))
             {
                 return new("actions", "Each action must start with a letter and use at most 64 lowercase letters, digits, '.', '_' or '-'.");
             }
 
-            if (!normalized.Add(name))
+            if (!normalized.Add(name.Value))
             {
                 return new("actions", "Actions must not repeat.");
             }
